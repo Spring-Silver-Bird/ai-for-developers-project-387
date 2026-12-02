@@ -29,7 +29,7 @@
 
 ## 5. Структура репозитория
 
-- Django-проект — `python_project_386/` (там `manage.py`); внутренний пакет `python_project_386/python_project_386/` (`settings.py`, `urls.py`, `wsgi.py`). Приложений проекта пока нет — только `django.contrib.*`.
+- Django-проект — `python_project_386/` (там `manage.py`); приложение — `python_project_386/python_project_386/` (`views.py`, `calendar_store.py`, `urls.py`, `settings.py`, `wsgi.py`); контрактные pydantic-модели — `contract_gen/`.
 - Фронтенд — `frontend/` (`index.html`, `owner.html`, `app.css`, `common.js`, `app.js`, `owner.js`); данные получает только через API/SDK, сервер их в шаблон не подставляет.
 - Контракт — TypeSpec: вход `contract/calendar.tsp`, части — в `contract/calendar/` (сущности, операции, ошибки); это источник истины. Генерация одной командой `make generate`: TypeSpec → `contract/openapi.yaml` → TS SDK (`contract/sdk/`) + бандл (`python_project_386/static/js/calendar-sdk.js`) + серверные типы (`python_project_386/contract_gen/`). Сгенерированное руками не правится. Если файла нет, уточнить у пользователя, не выдумывать эндпоинты.
 - Тесты — `python_project_386/tests/` (pytest); сквозные браузерные — `e2e/` (Playwright Test: `playwright.config.ts`, `tests/`).
@@ -40,11 +40,13 @@
 Все команды выполняются из корня репозитория через `make` (используется `uv`):
 
 - `make install` — установить зависимости (`uv sync`, создаёт `.venv` и `uv.lock`); перед запуском скопировать `.env.example` в `.env`
+- `make migrate` — применить миграции Django (SQLite по умолчанию или Postgres из `.env`)
 - `make dev` — запустить проект в dev-режиме (`runserver` на `127.0.0.1:8000`); `make start` — то же через `gunicorn`
 - `make test` — прогнать тесты (`pytest --cov --cov-report=term --cov-fail-under=80`)
+- `make lint` — `ruff check .` + `ruff format --check .`; `make check` — `manage.py check`
 - `make contract` — сгенерировать `contract/openapi.yaml` из TypeSpec (требуется Node >= 22)
 - `make generate` — вся цепочка: `contract` → TS SDK + бандл → серверные типы (pydantic)
-- `make docker-build` — собрать Docker-образ; `make docker-up` — поднять бэкенд (+Postgres) в Docker
+- `make docker-build` — собрать Docker-образ; `make docker-up` — поднять бэкенд (+Postgres) в Docker; `make docker-down` — остановить
 - `make e2e-install` — поставить зависимости e2e и браузер Chromium (`npm ci` + `playwright install`, требуется Node >= 22); `make e2e` — прогнать сквозные сценарии (сервер поднимает сам Playwright через `webServer`)
 - Проверки после изменений: `make verify` (`check` + `lint` + `test`), `make verify-generated` (свежесть generated-файлов), `make verify-full` (всё + `e2e`); отдельно — `make test`, `make lint`, `make check`, `make e2e`
 - Коммиты — только Conventional Commits (`feat: ...`, `fix: ...`, `docs: ...`, `chore: ...`, `refactor: ...`, `test: ...`, `ci: ...`): этого требует `release-please` — после мержа в `main` он сам создаёт release-PR
@@ -73,3 +75,9 @@ Issues live in GitHub Issues of `Spring-Silver-Bird/ai-for-developers-project-38
 ### Domain docs
 
 Single-context layout (one `GLOSSARY.md` + `docs/adr/`). See `docs/agents/domain.md`.
+
+### GitHub agent
+
+- Команда в issue/PR: `/oc <задача>` или `/opencode <задача>`; запуск только для `OWNER`/`MEMBER`/`COLLABORATOR`, команды ботов игнорируются.
+- Workflow: `.github/workflows/opencode.yml` (команда) и `.github/workflows/review.yml` (ревью PR).
+- Модели: `deepseek/deepseek-v4.1-flash` для команды, `opencode/deepseek-v4.1-flash` для ревью; ключ — секрет `OPENCODE_API_KEY`.
