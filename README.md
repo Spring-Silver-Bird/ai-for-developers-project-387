@@ -96,7 +96,7 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
 
 ### Агент в GitHub
 
-GitHub App не устанавливается. Те же сценарии реализованы двумя workflow на OpenCode:
+Используется стандартный GitHub App [`opencode-agent`](https://github.com/apps/opencode-agent), установленный на репозиторий, и два workflow на OpenCode:
 
 - `.github/workflows/opencode.yml` — агент по команде в issue или PR.
   - События: `issue_comment` и `pull_request_review_comment`, только `types: [created]`.
@@ -110,9 +110,9 @@ GitHub App не устанавливается. Те же сценарии ре�
   - Модель: `opencode/deepseek-v4.1-flash`. Ключ — секрет `OPENCODE_API_KEY`.
   - Результат: комментарий с ревью в PR.
 
-Отличие от GitHub App: отдельное приложение не требуется. Сценарии «команда в issue → изменения/PR» и «ревью PR» выполняются GitHub Actions с OpenCode, а права и секреты ограничены на уровне workflow. У заданий заданы `timeout-minutes` и `concurrency`.
+GitHub App даёт workflow возможность обменять OIDC-токен (`id-token: write`) на токен установки, поэтому `GITHUB_TOKEN` остаётся read-only (`contents: read`, `pull-requests: read`, `issues: read`), а `checkout` идёт с `persist-credentials: false`. У заданий заданы `timeout-minutes` и `concurrency`.
 
-Issues — входная точка задач. Агент готовит PR, отдельный агент проводит ревью, решение о мерже остаётся за человеком. Аудит по расписанию создаёт задачу на новую находку без дублей.
+Issues — входная точка задач. Агент готовит PR, отдельный агент проводит ревью, решение о мерже остаётся за человеком.
 
 Коммиты — Conventional Commits (`feat: ...`, `fix: ...`, `docs: ...`, `chore: ...`, `refactor: ...`, `test: ...`, `ci: ...`). После мержа в `main` `release-please` сам создаёт release-PR. Для этого добавьте секрет `RELEASE_PLEASE_TOKEN` (PAT); без него шаг релиза пропускается, а остальные проверки работают.
 
