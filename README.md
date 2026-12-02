@@ -94,7 +94,7 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
 
 Issues — входная точка задач. Агент готовит PR, отдельный агент проводит ревью, решение о мерже остаётся за человеком. Аудит по расписанию создаёт задачу на новую находку без дублей.
 
-Коммиты — Conventional Commits (`feat: ...`, `fix: ...`, `docs: ...`, `chore: ...`, `refactor: ...`, `test: ...`, `ci: ...`). После мержа в `main` `release-please` сам создаёт release-PR.
+Коммиты — Conventional Commits (`feat: ...`, `fix: ...`, `docs: ...`, `chore: ...`, `refactor: ...`, `test: ...`, `ci: ...`). После мержа в `main` `release-please` сам создаёт release-PR. Для этого добавьте секрет `RELEASE_PLEASE_TOKEN` (PAT); без него шаг релиза пропускается, а остальные проверки работают.
 
 ---
 
