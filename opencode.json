@@ -1,0 +1,49 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "lead",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "small_model": "opencode/deepseek-v4.1-flash-free",
+  "instructions": ["AGENTS.md", "REVIEW.md"],
+  "permission": {
+    "read": {
+      "*": "allow",
+      ".env": "deny",
+      ".env.local": "deny"
+    },
+    "edit": {
+      "*": "allow",
+      "contract/openapi.yaml": "deny",
+      "contract/tsp-output/**": "deny",
+      "contract/sdk/**": "deny",
+      "python_project_386/static/js/calendar-sdk.js": "deny",
+      "python_project_386/contract_gen/**": "deny",
+      ".github/workflows/hexlet-check.yml": "deny",
+      ".env": "deny",
+      ".env.local": "deny",
+      ".git/**": "deny",
+      ".idea/**": "deny"
+    },
+    "bash": {
+      "*": "ask",
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "git show*": "allow",
+      "git rev-parse*": "allow",
+      "gh issue view*": "allow",
+      "gh pr view*": "allow",
+      "gh pr diff*": "allow",
+      "gh pr checks*": "allow",
+      "gh run view*": "allow",
+      "git push*": "deny",
+      "git reset --hard*": "deny",
+      "git clean*": "deny",
+      "git checkout --*": "deny",
+      "rm -rf*": "deny",
+      "gh pr merge*": "deny"
+    },
+    "webfetch": "deny",
+    "websearch": "deny",
+    "task": "deny"
+  }
+}
