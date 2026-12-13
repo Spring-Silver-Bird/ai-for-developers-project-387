@@ -101,6 +101,7 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
 - `.github/workflows/opencode.yml` — агент по команде в issue или PR.
   - События: `issue_comment` и `pull_request_review_comment`, только `types: [created]`.
   - Команды: `/oc <задача>` или `/opencode <задача>`.
+  - Команда публикуется **комментарием** к issue или к строке PR: событие `issue_comment`/`pull_request_review_comment` создаётся только комментарием. Текст в теле нового issue не запускает workflow — создайте issue, затем напишите команду отдельным комментарием.
   - Запуск разрешён только `OWNER`/`MEMBER`/`COLLABORATOR`; команды ботов игнорируются, поэтому недоверенные пользователи и форки не получают секреты.
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
   - Результат: ответ в issue/PR и прогон в Actions; при необходимости агент открывает PR.
