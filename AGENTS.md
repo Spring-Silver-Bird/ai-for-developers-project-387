@@ -81,4 +81,4 @@ Single-context layout (one `GLOSSARY.md` + `docs/adr/`). See `docs/agents/domain
 - Требуется установленный GitHub App `opencode-agent` на репозитории.
 - Команда в issue/PR: `/oc <задача>` или `/opencode <задача>`; запуск только для `OWNER`/`MEMBER`/`COLLABORATOR`, команды ботов игнорируются.
 - Workflow: `.github/workflows/opencode.yml` (команда) и `.github/workflows/review.yml` (ревью PR).
-- Модели: `deepseek/deepseek-v4.1-flash` для команды, `opencode/deepseek-v4.1-flash` для ревью; ключ — секрет `OPENCODE_API_KEY`.
+- Модели: `opencode/deepseek-v4.1-flash-free` для команды и ревью; ключ — секрет `OPENCODE_API_KEY`.

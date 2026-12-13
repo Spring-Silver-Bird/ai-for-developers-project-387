@@ -102,12 +102,12 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - События: `issue_comment` и `pull_request_review_comment`, только `types: [created]`.
   - Команды: `/oc <задача>` или `/opencode <задача>`.
   - Запуск разрешён только `OWNER`/`MEMBER`/`COLLABORATOR`; команды ботов игнорируются, поэтому недоверенные пользователи и форки не получают секреты.
-  - Модель: `deepseek/deepseek-v4.1-flash`. Ключ — секрет `OPENCODE_API_KEY`.
+  - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
   - Результат: ответ в issue/PR и прогон в Actions; при необходимости агент открывает PR.
 - `.github/workflows/review.yml` — независимое ревью PR через OpenCode CLI.
   - Событие: `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`).
   - Запускается только для PR из этого же репозитория от владельца или `opencode-agent[bot]`.
-  - Модель: `opencode/deepseek-v4.1-flash`. Ключ — секрет `OPENCODE_API_KEY`.
+  - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
   - Результат: комментарий с ревью в PR.
 
 GitHub App даёт workflow возможность обменять OIDC-токен (`id-token: write`) на токен установки, поэтому `GITHUB_TOKEN` остаётся read-only (`contents: read`, `pull-requests: read`, `issues: read`), а `checkout` идёт с `persist-credentials: false`. У заданий заданы `timeout-minutes` и `concurrency`.
