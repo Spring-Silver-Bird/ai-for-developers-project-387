@@ -34,10 +34,17 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Install OpenCode
+        env:
+          VERSION: 1.19.6
+        run: |
+          curl -fsSL https://opencode.ai/install | bash
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+
       - name: Run OpenCode
-        uses: anomalyco/opencode/github@latest
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-        with:
-          model: opencode/deepseek-v4.1-flash-free
-          mentions: /opencode,/oc
+          MODEL: opencode/deepseek-v4.1-flash-free
+          MENTIONS: /opencode,/oc
+          SHARE: "false"
+        run: opencode github run
