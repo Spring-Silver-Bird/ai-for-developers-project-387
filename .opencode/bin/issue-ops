@@ -40,7 +40,7 @@ case "$command_name" in
     [ "$#" -eq 2 ] || usage
     require_number "$1"
     case "$2" in
-      bug | enhancement | needs-triage | needs-info | ready-for-human | wontfix) ;;
+      bug | enhancement | needs-triage | needs-info) ;;
       *) echo "label not allowed: $2" >&2; exit 64 ;;
     esac
     gh issue edit "$1" --add-label "$2"
@@ -54,7 +54,10 @@ case "$command_name" in
     [ "$#" -eq 2 ] || usage
     require_number "$1"
     require_number "$2"
-    gh api --method POST "repos/$REPO/issues/$1/sub_issues" -F "sub_issue_id=$2"
+    # The sub-issues endpoint takes the child's database id, not its number.
+    child_id="$(gh api "repos/$REPO/issues/$2" --jq .id)"
+    require_number "$child_id"
+    gh api --method POST "repos/$REPO/issues/$1/sub_issues" -F "sub_issue_id=$child_id"
     ;;
   blocked-by)
     [ "$#" -eq 2 ] || usage
