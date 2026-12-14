@@ -15,11 +15,20 @@ function moscowDate(offsetDays: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+// The <select> is nested inside its <label>, so getByLabel with exact text stops
+// matching once app.js renders the options into the label. Use the stable id and
+// wait for the option explicitly instead.
+async function selectEventType(page: Page, label: string): Promise<void> {
+  const select = page.locator("#etype");
+  await expect(select.locator("option", { hasText: label })).toHaveCount(1);
+  await select.selectOption({ label });
+}
+
 async function openSlots(page: Page, date: string, typeLabel?: string): Promise<void> {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Показать слоты" })).toBeVisible();
   if (typeLabel) {
-    await page.getByLabel("Тип встречи", { exact: true }).selectOption({ label: typeLabel });
+    await selectEventType(page, typeLabel);
   }
   await page.getByLabel("Дата").fill(date);
   await page.getByRole("button", { name: "Показать слоты" }).click();
@@ -105,7 +114,7 @@ test("гость бронирует свой тип встречи", async ({ pa
   const date = moscowDate(4);
 
   await page.goto("/");
-  await page.getByLabel("Тип встречи", { exact: true }).selectOption({ label: "Свой вариант…" });
+  await selectEventType(page, "Свой вариант…");
   await expect(page.locator("#customTypeFields")).toBeVisible();
   await page.getByPlaceholder("Название своего типа").fill(title);
   await page.getByPlaceholder("Описание своего типа").fill("Свой формат");
