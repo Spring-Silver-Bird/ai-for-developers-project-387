@@ -1,0 +1,74 @@
+name: spec
+
+# Publishes the specification and the dependency-ordered tickets for an issue
+# through the to-spec / to-tickets skills.
+#
+# GH_TOKEN here is the workflow token (secrets.GITHUB_TOKEN), so every issue the
+# agent creates is authored by github-actions[bot]. GitHub does not emit `issues`
+# events for those creations, which is why the triage workflow never re-triages
+# prepared specs or tickets.
+#
+# Commands: `/spec` publishes the spec and proposes the ticket breakdown,
+# `/spec publish` creates the approved tickets.
+
+on:
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: spec-${{ github.repository }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  spec:
+    if: |
+      github.event.issue.pull_request == null &&
+      github.event.comment.user.type != 'Bot' &&
+      github.event.comment.body != null &&
+      (github.event.comment.author_association == 'OWNER' ||
+       github.event.comment.author_association == 'MEMBER' ||
+       github.event.comment.author_association == 'COLLABORATOR') &&
+      startsWith(github.event.comment.body, '/spec')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Install OpenCode
+        env:
+          VERSION: 1.19.6
+        run: |
+          curl -fsSL https://opencode.ai/install | bash
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+
+      - name: Publish spec and tickets
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL: opencode/deepseek-v4.1-flash-free
+          ISSUE: ${{ github.event.issue.number }}
+          OPENCODE_PERMISSION: '{"edit":"deny","webfetch":"deny","bash":{"*":"deny","gh issue *":"allow","gh label list*":"allow","gh api *":"allow","gh repo view*":"allow","git status*":"allow","git log *":"allow","git diff *":"allow","git show *":"allow"}}'
+        run: |
+          set -euo pipefail
+          PROMPT="$(cat <<PROMPT_EOF
+          You are the spec agent for $GITHUB_REPOSITORY. The triggering comment is on issue #$ISSUE and starts with /spec or /spec publish.
+
+          Step 1, context. Read the issue and all its comments: gh issue view $ISSUE --json number,title,body,labels,comments. Read AGENTS.md, REVIEW.md, GLOSSARY.md, docs/agents/issue-tracker.md and docs/agents/triage-labels.md. Read the contract under contract/ and the relevant code under python_project_386/ and frontend/ so the spec describes the application that already exists. Never invent endpoints: every endpoint you mention must already be defined in contract/.
+
+          Step 2, on /spec. Follow .agents/skills/to-spec/SKILL.md and publish the spec as a new issue titled "Spec: <short feature name>" with gh issue create --label ready-for-agent. The body starts with "Part of #$ISSUE" and contains the sections of the skill plus two mandatory sections. "## Scenarios" with exactly three subsections, "Main", "Negative" and "Adjacent", each stating user-visible behaviour step by step. "## Test boundaries" naming the seam where every scenario is verified (existing e2e specs, unit seams, contract tests) and what is explicitly out of bounds. Then comment on issue #$ISSUE with the spec link and a numbered list of proposed tickets, each with its title, its blockers and what it delivers end to end. Ask for approval and state that /spec publish creates the tickets. Do not create tickets in this mode.
+
+          Step 3, on /spec publish. Read the approved spec issue and the approval discussion on issue #$ISSUE. Follow .agents/skills/to-tickets/SKILL.md. Create one issue per approved ticket in dependency order, blockers first, with gh issue create --label ready-for-agent. Each ticket body starts with "Part of #$ISSUE" and contains the Parent, What to build and Acceptance criteria sections of the skill. Make every ticket a sub-issue of #$ISSUE with gh issue create --parent $ISSUE, or fall back to gh api --method POST repos/$GITHUB_REPOSITORY/issues/$ISSUE/sub_issues -F sub_issue_id=<child database id>. Set native blocking edges with gh api --method POST repos/$GITHUB_REPOSITORY/issues/<child number>/dependencies/blocked_by -F issue_id=<blocker database id>, where the database id comes from gh api repos/$GITHUB_REPOSITORY/issues/<number> --jq .id. Keep a "Blocked by" line in the body when a native edge cannot be created. Do not close or modify the parent issue and do not create tickets that were not approved.
+
+          Step 4. Comment on issue #$ISSUE with the created ticket numbers and their blocking edges.
+
+          Rules. Never edit repository files, never create branches or pull requests, never change labels of other issues. Every comment you post must start with this line: > *This was generated by AI during spec.* If the discussion does not contain what the spec needs, post the questions on #$ISSUE with that disclaimer and stop. At the end print the number of every issue you created.
+          PROMPT_EOF
+          )"
+          timeout -k 10s 1080s opencode run --print-logs --log-level INFO --model "$MODEL" "$PROMPT" < /dev/null
