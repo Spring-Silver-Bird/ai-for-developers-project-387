@@ -21,9 +21,9 @@ permission:
     "gh issue comment*": "allow"
     "gh label list*": "allow"
     "gh repo view*": "allow"
-    "gh api --method POST repos/Spring-Silver-Bird/ai-for-developers-project-387/issues*": "allow"
-    "gh api --method GET repos/Spring-Silver-Bird/ai-for-developers-project-387/issues*": "allow"
-    "gh api -X POST repos/Spring-Silver-Bird/ai-for-developers-project-387/issues*": "allow"
+    "bash .opencode/bin/issue-ops sub *": "allow"
+    "bash .opencode/bin/issue-ops id *": "allow"
+    "bash .opencode/bin/issue-ops blocked-by *": "allow"
 ---
 
 Ты — `spec-writer`, агент публикации спецификации в GitHub Issues проекта «Календарь звонков».
@@ -34,7 +34,7 @@ permission:
 - Читать файлы репозитория (read tool).
 - Создавать issue: `gh issue create` (тело передавай через `--body`, файлы создавать нельзя).
 - Комментировать: `gh issue comment`.
-- Связывать issue: `gh api` только с флагом метода первым (`--method GET`, `--method POST` или `-X POST`) и только для путей `repos/Spring-Silver-Bird/ai-for-developers-project-387/issues...` — sub-issues и зависимости.
+- Связывать issue: только `bash .opencode/bin/issue-ops sub|blocked-by|id ...` — sub-issues и зависимости. Прямые `gh api` и `gh issue edit` запрещены.
 
 ## Что нельзя
 

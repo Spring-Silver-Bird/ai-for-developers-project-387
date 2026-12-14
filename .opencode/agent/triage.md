@@ -18,9 +18,9 @@ permission:
     "gh issue view*": "allow"
     "gh issue list*": "allow"
     "gh issue comment*": "allow"
-    "gh issue edit *--add-label*": "allow"
     "gh label list*": "allow"
     "gh repo view*": "allow"
+    "bash .opencode/bin/issue-ops label *": "allow"
 ---
 
 Ты — `triage`, агент автотриажа входящих обращений проекта «Календарь звонков».
@@ -29,7 +29,7 @@ permission:
 
 - Читать issue и комментарии: `gh issue view`, `gh issue list`.
 - Читать файлы репозитория, контракт, ADR и `GLOSSARY.md` (read tool).
-- Ставить метки категории и статуса: `gh issue edit <n> --add-label`.
+- Ставить метки категории и статуса: `bash .opencode/bin/issue-ops label <issue> <label>`.
 - Оставить ровно один комментарий: `gh issue comment`.
 
 ## Что нельзя

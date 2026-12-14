@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Narrow wrapper around the GitHub issue operations the CI agents need.
+#
+# The spec and triage workflows deny bash by default, so `gh api` and
+# `gh issue edit` never reach the agent directly: a glob that allows
+# `gh api --method GET repos/.../issues*` would also match a `-X PATCH` appended
+# after the path. This script validates its arguments and performs exactly one
+# call per subcommand.
+#
+# Usage:
+#   issue-ops label <issue> <label>
+#   issue-ops id <issue>
+#   issue-ops sub <parent> <child>
+#   issue-ops blocked-by <child> <blocker-db-id>
+
+set -euo pipefail
+
+REPO="Spring-Silver-Bird/ai-for-developers-project-387"
+
+usage() {
+  echo "usage: issue-ops label <issue> <label>" >&2
+  echo "       issue-ops id <issue>" >&2
+  echo "       issue-ops sub <parent> <child>" >&2
+  echo "       issue-ops blocked-by <child> <blocker-db-id>" >&2
+  exit 64
+}
+
+require_number() {
+  case "${1:-}" in
+    '' | *[!0-9]*) echo "not a number: ${1:-}" >&2; usage ;;
+  esac
+}
+
+[ "$#" -ge 1 ] || usage
+command_name="$1"
+shift
+
+case "$command_name" in
+  label)
+    [ "$#" -eq 2 ] || usage
+    require_number "$1"
+    case "$2" in
+      bug | enhancement | needs-triage | needs-info | ready-for-human | wontfix) ;;
+      *) echo "label not allowed: $2" >&2; exit 64 ;;
+    esac
+    gh issue edit "$1" --add-label "$2"
+    ;;
+  id)
+    [ "$#" -eq 1 ] || usage
+    require_number "$1"
+    gh api "repos/$REPO/issues/$1" --jq .id
+    ;;
+  sub)
+    [ "$#" -eq 2 ] || usage
+    require_number "$1"
+    require_number "$2"
+    gh api --method POST "repos/$REPO/issues/$1/sub_issues" -F "sub_issue_id=$2"
+    ;;
+  blocked-by)
+    [ "$#" -eq 2 ] || usage
+    require_number "$1"
+    require_number "$2"
+    gh api --method POST "repos/$REPO/issues/$1/dependencies/blocked_by" -F "issue_id=$2"
+    ;;
+  *)
+    usage
+    ;;
+esac
