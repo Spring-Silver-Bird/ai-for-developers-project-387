@@ -18,7 +18,7 @@ permission:
     "gh issue view*": "allow"
     "gh issue list*": "allow"
     "gh issue comment*": "allow"
-    "gh issue edit*": "allow"
+    "gh issue edit *--add-label*": "allow"
     "gh label list*": "allow"
     "gh repo view*": "allow"
 ---
