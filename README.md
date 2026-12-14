@@ -105,13 +105,19 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - Запуск разрешён только `OWNER`/`MEMBER`/`COLLABORATOR`; команды ботов игнорируются, поэтому недоверенные пользователи и форки не получают секреты.
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
   - Результат: ответ в issue/PR и прогон в Actions; при необходимости агент открывает PR.
+  - Установка CLI: `VERSION: 1.19.6`, затем `curl -fsSL https://opencode.ai/install | bash`; запуск — `opencode github run` с `MODEL`, `MENTIONS: /opencode,/oc` и `SHARE: "false"`.
+  - Лимиты: `timeout-minutes: 15`; `concurrency` — `opencode-<repo>-<issue|PR>`, `cancel-in-progress: false` (новый запуск не отменяет предыдущий).
+  - Права: `id-token: write` (OIDC-обмен на токен GitHub App) и read-only `contents`, `pull-requests`, `issues`.
 - `.github/workflows/review.yml` — независимое ревью PR через OpenCode CLI.
   - Событие: `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`).
   - Запускается только для PR из этого же репозитория от владельца или `opencode-agent[bot]`.
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
   - Результат: комментарий с ревью в PR.
+  - Установка CLI: `curl -fsSL https://opencode.ai/install | bash`; запуск — `opencode run` с `--model opencode/deepseek-v4.1-flash-free` и `--agent plan`.
+  - Лимиты: `timeout-minutes: 15`; `concurrency` — `opencode-review-<PR>`, `cancel-in-progress: true` (новый запуск отменяет предыдущий).
+  - Права: `contents`/`issues`/`actions`/`checks`/`statuses` — read, `pull-requests: write` (публикация комментария); `id-token: write` не нужен.
 
-GitHub App даёт workflow возможность обменять OIDC-токен (`id-token: write`) на токен установки, поэтому `GITHUB_TOKEN` остаётся read-only (`contents: read`, `pull-requests: read`, `issues: read`), а `checkout` идёт с `persist-credentials: false`. У заданий заданы `timeout-minutes` и `concurrency`.
+`id-token: write` есть только у `opencode.yml` — он нужен для OIDC-обмена на токен установки GitHub App, поэтому `GITHUB_TOKEN` там остаётся read-only (`contents: read`, `pull-requests: read`, `issues: read`). У `review.yml` OIDC-обмена нет, зато есть `pull-requests: write` для публикации ревью. В обоих workflow `checkout` идёт с `persist-credentials: false`, а у обоих заданий `timeout-minutes: 15`.
 
 Issues — входная точка задач. Агент готовит PR, отдельный агент проводит ревью, решение о мерже остаётся за человеком.
 
