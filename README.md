@@ -96,7 +96,7 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
 
 ### Агент в GitHub
 
-Используется стандартный GitHub App [`opencode-agent`](https://github.com/apps/opencode-agent), установленный на репозиторий, и два workflow на OpenCode:
+Используется стандартный GitHub App [`opencode-agent`](https://github.com/apps/opencode-agent), установленный на репозиторий, и четыре workflow на OpenCode:
 
 - `.github/workflows/opencode.yml` — агент по команде в issue или PR.
   - События: `issue_comment` и `pull_request_review_comment`, только `types: [created]`.
@@ -116,8 +116,23 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - Установка CLI: `curl -fsSL https://opencode.ai/install | bash`; запуск — `opencode run` с `--model opencode/deepseek-v4.1-flash-free` и `--agent plan`.
   - Лимиты: `timeout-minutes: 15`; `concurrency` — `opencode-review-<PR>`, `cancel-in-progress: true` (новый запуск отменяет предыдущий).
   - Права: `contents`/`issues`/`actions`/`checks`/`statuses` — read, `pull-requests: write` (публикация комментария); `id-token: write` не нужен.
+- `.github/workflows/triage.yml` — автотриаж входящих issue через OpenCode CLI.
+  - Событие: `issues`, только `types: [opened]`.
+  - Инструкция агенту лежит в тексте запроса `opencode run`; запуск под агентом `triage` из `.opencode/agent/`: `edit` и делегирование субагентам запрещены.
+  - Запускается только для `OWNER`/`MEMBER`/`COLLABORATOR`, команды ботов игнорируются; `concurrency` — по номеру issue.
+  - Есть таймаут; issue с меткой `ready-for-agent` пропускается. Подготовленные тикеты не разбираются повторно, потому что issue, созданные `github-actions[bot]` через `GITHUB_TOKEN`, не порождают событий `issues`.
+  - `gh api` и `gh issue edit` напрямую недоступны — только через `.opencode/bin/issue-ops`.
+  - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
+  - Права: `issues: write`; токен — `GH_TOKEN` из `secrets.GITHUB_TOKEN`.
+- `.github/workflows/spec.yml` — публикация спецификации по команде `/spec` через OpenCode CLI.
+  - Событие: `issue_comment` (`types: [created]`), только issue; команда `/spec` или `/spec publish` первой строкой; запуск только для `OWNER`/`MEMBER`/`COLLABORATOR`, не для ботов.
+  - `/spec` публикует спецификацию отдельным issue с меткой `ready-for-agent` и предлагает список тикетов; `/spec publish` создаёт согласованные тикеты как sub-issue с нативными зависимостями.
+  - Спецификация и тикеты реализуются только после комментария согласования в исходном обращении.
+  - Запуск под агентом `spec-writer` из `.opencode/agent/`: `edit` и делегирование субагентам запрещены; `gh api` и `gh issue edit` напрямую недоступны — только через `.opencode/bin/issue-ops`.
+  - Есть таймаут; `concurrency` — по номеру issue; права `issues: write`, токен — `GH_TOKEN` из `secrets.GITHUB_TOKEN`.
+  - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
 
-`id-token: write` есть только у `opencode.yml` — он нужен для OIDC-обмена на токен установки GitHub App, поэтому `GITHUB_TOKEN` там остаётся read-only (`contents: read`, `pull-requests: read`, `issues: read`). У `review.yml` OIDC-обмена нет, зато есть `pull-requests: write` для публикации ревью. В обоих workflow `checkout` идёт с `persist-credentials: false`, а у обоих заданий `timeout-minutes: 15`.
+`id-token: write` есть только у `opencode.yml` — он нужен для OIDC-обмена на токен установки GitHub App, поэтому `GITHUB_TOKEN` там остаётся read-only (`contents: read`, `pull-requests: read`, `issues: read`). У `review.yml` OIDC-обмена нет, зато есть `pull-requests: write` для публикации ревью. В `opencode.yml` и `review.yml` `checkout` идёт с `persist-credentials: false`, а у обоих заданий `timeout-minutes: 15`.
 
 Issues — входная точка задач. Агент готовит PR, отдельный агент проводит ревью, решение о мерже остаётся за человеком.
 
