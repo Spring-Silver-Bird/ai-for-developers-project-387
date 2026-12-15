@@ -166,3 +166,171 @@ test("владелец создаёт тип, а гость на него зап
   await expect(upcoming).toContainText(title);
   await expect(upcoming).toContainText("подтверждена");
 });
+
+test("гость видит и отменяет свою запись после перезагрузки", async ({ page }) => {
+  const date = moscowDate(5);
+  const guestName = "Гость Изоляция";
+  const guestEmail = "guest-my@example.com";
+
+  const label = await bookFirstAvailableSlot(page, {
+    date,
+    name: guestName,
+    email: guestEmail,
+  });
+  await expect(page.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+
+  const my = page.locator("#my");
+  await expect(my.locator("li")).toHaveCount(1);
+  await expect(my).toContainText(label);
+  await expect(my).toContainText(guestName);
+  await expect(my).toContainText(guestEmail);
+  await expect(my.getByRole("button", { name: "отменить" })).toBeVisible();
+
+  const initBookings = page.waitForResponse(
+    (response) => response.url().includes("/api/bookings/") && response.request().method() === "GET",
+  );
+  await page.reload();
+  await initBookings;
+  await expect(page.locator("#etype option").first()).toBeAttached();
+
+  // Set the date value directly so the button click below is the only loadSlots()
+  // trigger. A second concurrent loadSlots() can append duplicate #my items and
+  // make the "exactly one booking" assertion race.
+  await page.locator("#date").evaluate((element, value: string) => {
+    (element as HTMLInputElement).value = value;
+  }, date);
+  const [bookings] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/bookings/") && response.request().method() === "GET",
+    ),
+    page.getByRole("button", { name: "Показать слоты" }).click(),
+  ]);
+  expect(bookings.status()).toBe(200);
+  await expect(page.locator(".grid .slot").first()).toBeVisible();
+
+  await expect(my.locator("li")).toHaveCount(1);
+  await expect(my).toContainText(label);
+  await expect(my).toContainText(guestName);
+  await expect(my).toContainText(guestEmail);
+  await expect(my.getByRole("button", { name: "отменить" })).toBeVisible();
+
+  const [cancelled] = await Promise.all([
+    page.waitForResponse(
+      (response) => response.url().includes("/cancel/") && response.request().method() === "POST",
+    ),
+    my.getByRole("button", { name: "отменить" }).click(),
+  ]);
+  expect(cancelled.status()).toBe(200);
+  await expect(page.locator("#msg")).toContainText(/Запись №\d+ отменена/);
+  await expect(my.locator("li")).toHaveCount(0);
+
+  const freed = page.locator(".grid .slot").filter({ hasText: label });
+  await expect(freed).toBeVisible();
+  await expect(freed).toBeEnabled();
+  await expect(freed).not.toHaveClass(/\btaken\b/);
+});
+
+test("другой гость не видит и не может отменить чужую запись", async ({ browser }) => {
+  const date = moscowDate(6);
+  const firstGuest = await browser.newContext();
+  const secondGuest = await browser.newContext();
+  const firstPage = await firstGuest.newPage();
+  const secondPage = await secondGuest.newPage();
+
+  const firstName = "Гость А Изоляция";
+  const firstEmail = "guest-a-isolation@example.com";
+  const secondName = "Гость Б Изоляция";
+  const secondEmail = "guest-b-isolation@example.com";
+
+  await openSlots(secondPage, date);
+  const secondSlot = secondPage.locator(".slot:not(.taken)").first();
+  await expect(secondSlot).toBeVisible();
+  const label = ((await secondSlot.textContent()) ?? "").trim();
+  await secondSlot.click();
+  await expect(secondPage.locator("#slotStartAt")).not.toHaveValue("");
+
+  const firstLabel = await bookFirstAvailableSlot(firstPage, {
+    date,
+    name: firstName,
+    email: firstEmail,
+  });
+  expect(firstLabel).toBe(label);
+  await expect(firstPage.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+
+  const [refreshed] = await Promise.all([
+    secondPage.waitForResponse(
+      (response) =>
+        response.url().includes("/api/bookings/") && response.request().method() === "GET",
+    ),
+    secondPage.getByRole("button", { name: "Показать слоты" }).click(),
+  ]);
+  expect(refreshed.status()).toBe(200);
+
+  const takenSlot = secondPage.locator(".grid .slot.taken").filter({ hasText: label });
+  await expect(takenSlot).toBeVisible();
+  await expect(takenSlot).toBeDisabled();
+
+  const my = secondPage.locator("#my");
+  await expect(my.locator("li")).toHaveCount(0);
+  await expect(my).not.toContainText(firstName);
+  await expect(my).not.toContainText(firstEmail);
+  await expect(my).not.toContainText(label);
+  await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(0);
+
+  await secondPage.getByPlaceholder("Ваше имя").fill(secondName);
+  await secondPage.getByPlaceholder("Email").fill(secondEmail);
+  const [conflict] = await Promise.all([
+    secondPage.waitForResponse(
+      (response) =>
+        response.url().includes("/api/bookings/") && response.request().method() === "POST",
+    ),
+    secondPage.getByRole("button", { name: "Забронировать" }).click(),
+  ]);
+  expect(conflict.status()).toBe(409);
+  await expect(secondPage.locator("#msg")).toContainText("слот уже занят");
+  await expect(my.locator("li")).toHaveCount(0);
+  await expect(my).not.toContainText(secondEmail);
+  await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(0);
+
+  await firstGuest.close();
+  await secondGuest.close();
+});
+
+test("владелец видит записи разных гостей рядом", async ({ browser }) => {
+  const date = moscowDate(7);
+  const firstGuest = await browser.newContext();
+  const secondGuest = await browser.newContext();
+  const firstPage = await firstGuest.newPage();
+  const secondPage = await secondGuest.newPage();
+
+  const firstName = "Гость Сосед А";
+  const firstEmail = "guest-neighbor-a@example.com";
+  const secondName = "Гость Сосед Б";
+  const secondEmail = "guest-neighbor-b@example.com";
+
+  const firstLabel = await bookFirstAvailableSlot(firstPage, {
+    date,
+    name: firstName,
+    email: firstEmail,
+  });
+  await expect(firstPage.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+
+  const secondLabel = await bookFirstAvailableSlot(secondPage, {
+    date,
+    name: secondName,
+    email: secondEmail,
+  });
+  await expect(secondPage.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+  expect(secondLabel).not.toBe(firstLabel);
+
+  await firstPage.goto("/owner/");
+  const ownerBookings = firstPage.locator("#ownerBookings");
+  await expect(ownerBookings).toContainText(firstName);
+  await expect(ownerBookings).toContainText(firstEmail);
+  await expect(ownerBookings).toContainText(secondName);
+  await expect(ownerBookings).toContainText(secondEmail);
+
+  await firstGuest.close();
+  await secondGuest.close();
+});
