@@ -127,6 +127,11 @@ NEXT:
 | `/verify` | `verifier` | Прогнать гейты и вернуть evidence |
 | `/review <base>` | `reviewer` | Двухосевое ревью diff |
 | `/ship` | `lead` | Подготовить commit/PR body после PASS |
+| `/spec` | `spec-writer` | Опубликовать spec отдельным issue и предложить список тикетов |
+| `/spec publish` | `spec-writer` | Создать согласованные тикеты с зависимостями |
+| `issues: opened` | `triage` | Автотриаж входящего обращения: категория, статус, вопросы |
+
+`/spec` и `/spec publish` выполняет workflow `spec.yml` от `GH_TOKEN` = `secrets.GITHUB_TOKEN`, поэтому созданные им issue принадлежат `github-actions[bot]` и не порождают события `issues`. Автотриаж (`triage.yml`) слушает только `issues: [opened]`, отбрасывает ботов и issue с меткой `ready-for-agent`.
 
 ## Параллельность
 
@@ -148,3 +153,4 @@ NEXT:
 - Нужен файл вне своего слоя — вернуть задачу `lead`.
 - `verifier` FAIL — `lead` направляет владельцу изменения; `verifier` не исправляет.
 - Конфликт review с ADR — `NEEDS DISCUSSION`, а не тихое переопределение.
+- Спека и тикеты не реализуются, пока в исходном issue нет комментария согласования со ссылками на spec и тикеты.
