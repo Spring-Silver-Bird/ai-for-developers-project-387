@@ -21,6 +21,58 @@
   var slotInput = $("slotStartAt");
 
   var CUSTOM_TYPE = "custom";
+  var BOOKING_IDS_KEY = "calendar.myBookingIds";
+
+  function readBookingIds() {
+    var parsed;
+    try {
+      var raw = window.localStorage.getItem(BOOKING_IDS_KEY);
+      if (!raw) {
+        return [];
+      }
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      return [];
+    }
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    var ids = [];
+    for (var i = 0; i < parsed.length; i += 1) {
+      var id = parsed[i];
+      if (typeof id !== "number" || !Number.isFinite(id)) {
+        return [];
+      }
+      if (ids.indexOf(id) === -1) {
+        ids.push(id);
+      }
+    }
+    return ids;
+  }
+
+  function writeBookingIds(ids) {
+    try {
+      window.localStorage.setItem(BOOKING_IDS_KEY, JSON.stringify(ids));
+    } catch (error) {}
+  }
+
+  function rememberBookingId(id) {
+    if (typeof id !== "number" || !Number.isFinite(id)) {
+      return;
+    }
+    var ids = readBookingIds();
+    if (ids.indexOf(id) === -1) {
+      ids.push(id);
+      writeBookingIds(ids);
+    }
+  }
+
+  function forgetBookingId(id) {
+    var ids = readBookingIds().filter(function (storedId) {
+      return storedId !== id;
+    });
+    writeBookingIds(ids);
+  }
 
   function isCustomType() {
     return etypeSel.value === CUSTOM_TYPE;
@@ -126,11 +178,19 @@
     if (result.error || !result.data) {
       return;
     }
+    var ownIds = readBookingIds();
+    var renderedIds = [];
     result.data
       .filter(function (booking) {
-        return booking.status === "confirmed";
+        return (
+          booking.status === "confirmed" && ownIds.indexOf(booking.id) !== -1
+        );
       })
       .forEach(function (booking) {
+        if (renderedIds.indexOf(booking.id) !== -1) {
+          return;
+        }
+        renderedIds.push(booking.id);
         var item = document.createElement("li");
         item.textContent =
           formatTime(booking.slotStartAt) +
@@ -148,6 +208,7 @@
             setMessage(errorText(cancelled, "Не удалось отменить запись"));
             return;
           }
+          forgetBookingId(booking.id);
           var reloaded = await loadSlots();
           flashMessage(
             reloaded
@@ -218,6 +279,7 @@
       return;
     }
     var bookingId = result.data.id;
+    rememberBookingId(bookingId);
     slotInput.value = "";
     form.reset();
     customTitleInput.value = "";
