@@ -9,7 +9,7 @@
 //   contract/calendar/owner.tsp       — сущность Owner
 //   contract/calendar/event-type.tsp  — сущность EventType
 //   contract/calendar/slot.tsp        — сущность Slot
-//   contract/calendar/booking.tsp     — сущность Booking (+ тело создания; guestToken в BookingWithToken)
+//   contract/calendar/booking.tsp     — сущность Booking (+ тела создания, «Моих броней» и отмены; guestToken в BookingWithToken)
 //   contract/calendar/errors.tsp      — ошибки и общие типы ответов
 //   contract/calendar/operations.tsp  — операции/эндпоинты
 //

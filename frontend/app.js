@@ -78,6 +78,21 @@
     writeMyBookings(items);
   }
 
+  function forgetBooking(bookingId) {
+    writeMyBookings(
+      readMyBookings().filter(function (stored) {
+        return stored.id !== bookingId;
+      })
+    );
+  }
+
+  function tokenForBooking(bookingId) {
+    var found = readMyBookings().filter(function (stored) {
+      return stored.id === bookingId;
+    })[0];
+    return found ? found.guestToken : null;
+  }
+
   function isCustomType() {
     return etypeSel.value === CUSTOM_TYPE;
   }
@@ -203,11 +218,19 @@
         cancel.type = "button";
         cancel.textContent = "отменить";
         cancel.onclick = async function () {
-          var cancelled = await api.bookingsCancel({ path: { id: booking.id } });
+          var guestToken = tokenForBooking(booking.id);
+          if (!guestToken) {
+            return;
+          }
+          var cancelled = await api.bookingsCancel({
+            path: { id: booking.id },
+            body: { guestToken: guestToken },
+          });
           if (cancelled.error) {
             setMessage(errorText(cancelled, "Не удалось отменить запись"));
             return;
           }
+          forgetBooking(booking.id);
           var reloaded = await loadSlots();
           flashMessage(
             reloaded

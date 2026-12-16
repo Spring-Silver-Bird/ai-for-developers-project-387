@@ -39,6 +39,13 @@ class BookingWithToken(Booking):
     )
 
 
+class CancelBookingRequest(BaseModel):
+    guestToken: str | None = Field(
+        None,
+        description='guestToken, выданный при создании этой Booking. Не нужен владельцу с Django-сессией своего owner_id. Невалидный или чужой токен отмену не авторизует.',
+    )
+
+
 class CustomEventType(BaseModel):
     title: str
     description: str | None = None

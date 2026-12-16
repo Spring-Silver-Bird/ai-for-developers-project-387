@@ -9,6 +9,7 @@ from django.utils import timezone
 from python_project_386.calendar_store import (
     MOSCOW_TZ,
     find_bookings_by_tokens,
+    get_booking,
     reset_store,
     validate_slot_start,
 )
@@ -80,6 +81,20 @@ def book(client, **over):
         "/api/bookings/",
         data=json.dumps(payload),
         content_type="application/json",
+    )
+
+
+def cancel(client, booking, guest_token=None, **headers):
+    body = {}
+    if guest_token is None:
+        guest_token = booking.get("guestToken")
+    if guest_token is not None:
+        body["guestToken"] = guest_token
+    return client.post(
+        f"/api/bookings/{booking['id']}/cancel/",
+        data=json.dumps(body),
+        content_type="application/json",
+        **headers,
     )
 
 
@@ -242,6 +257,7 @@ def test_frontend_owner_wires_sdk_operations():
         "eventTypesList",
         "eventTypesCreate",
         "bookingsList",
+        "bookingsCancel",
     )
     for operation in operations:
         assert operation in script
@@ -276,7 +292,7 @@ def test_frontend_owner_sends_csrf_header():
     assert path is not None
     with open(path, encoding="utf-8") as app_file:
         script = app_file.read()
-    for fragment in ("csrftoken", '"X-CSRFToken"', "headers:"):
+    for fragment in ("csrftoken", '"X-CSRFToken"', "headers:", "bookingsCancel"):
         assert fragment in script, fragment
 
 
@@ -412,8 +428,7 @@ def test_booking_rejects_bad_email(client):
 
 def test_cancel_frees_slot(client):
     booking = book(client).json()
-    bid = booking["id"]
-    assert client.post(f"/api/bookings/{bid}/cancel/").status_code == 200
+    assert cancel(client, booking).status_code == 200
     # повторная бронь того же слота после отмены — ок
     assert book(client).status_code == 201
 
@@ -468,29 +483,91 @@ def test_cancel_malformed_id_returns_error_envelope(client, booking_id):
 
 def test_cancel_is_idempotent(client):
     booking = book(client).json()
-    first = client.post(f"/api/bookings/{booking['id']}/cancel/")
-    second = client.post(f"/api/bookings/{booking['id']}/cancel/")
+    first = cancel(client, booking)
+    second = cancel(client, booking)
     assert first.status_code == 200
     assert second.status_code == 200
     assert first.json()["status"] == "cancelled"
     assert second.json()["status"] == "cancelled"
 
 
+def test_cancel_foreign_booking_forbidden(client):
+    booking = book(client).json()
+    stranger = Client()
+    r = stranger.post(f"/api/bookings/{booking['id']}/cancel/")
+    assert r.status_code == 403
+    assert r.json() == {"error": "Можно отменять только свои записи"}
+    login_owner(client)
+    assert client.get("/api/bookings/?owner_id=1").json()[0]["status"] == "confirmed"
+
+
+def test_cancel_with_foreign_or_tampered_token_forbidden(client):
+    mine = book(client).json()
+    other = book(client, slotStartAt=slot_iso(days_ahead=1, hour=11)).json()
+    raw_id, nonce, signature = mine["guestToken"].split(".")
+    forged = f"{raw_id}.{nonce}.{'0' * len(signature)}"
+    for token in (other["guestToken"], forged, "not-a-token"):
+        r = cancel(client, mine, guest_token=token)
+        assert r.status_code == 403, token
+        assert r.json() == {"error": "Можно отменять только свои записи"}
+    assert get_booking(mine["id"])["status"] == "confirmed"
+
+
+def test_guest_cancel_by_token_needs_no_csrf():
+    guest = Client(enforce_csrf_checks=True)
+    booking = book(guest).json()
+    r = cancel(guest, booking)
+    assert r.status_code == 200
+    assert r.json()["status"] == "cancelled"
+
+
 def test_cancel_past_booking_forbidden(client, monkeypatch):
     booking = book(client, slotStartAt=slot_iso(days_ahead=1, hour=10)).json()
     later = datetime.fromisoformat(booking["slotStartAt"]) + timedelta(hours=1)
     monkeypatch.setattr("python_project_386.views.timezone.now", lambda: later)
-    r = client.post(f"/api/bookings/{booking['id']}/cancel/")
+    r = cancel(client, booking)
     assert r.status_code == 400
     assert set(r.json()) == {"error"}
     login_owner(client)
     assert client.get("/api/bookings/?owner_id=1").json()[0]["status"] == "confirmed"
 
 
+def test_owner_cancels_booking_with_session_and_csrf():
+    owner = csrf_login_owner()
+    booking = book(owner).json()
+    r = owner.post(
+        f"/api/bookings/{booking['id']}/cancel/",
+        HTTP_X_CSRFTOKEN=csrf_token(owner),
+    )
+    assert r.status_code == 200
+    assert r.json()["status"] == "cancelled"
+
+
+def test_owner_cancel_without_csrf_is_forbidden():
+    owner = csrf_login_owner()
+    booking = book(owner).json()
+    r = owner.post(f"/api/bookings/{booking['id']}/cancel/")
+    assert r.status_code == 403
+    assert set(r.json()) == {"error"}
+    assert owner.get("/api/bookings/?owner_id=1").json()[0]["status"] == "confirmed"
+
+
+def test_owner_cannot_cancel_foreign_owner_booking():
+    owner = csrf_login_owner()
+    booking = book(owner).json()
+    get_booking(booking["id"])["owner_id"] = 2
+    r = owner.post(
+        f"/api/bookings/{booking['id']}/cancel/",
+        HTTP_X_CSRFTOKEN=csrf_token(owner),
+    )
+    assert r.status_code == 403
+    assert r.json() == {"error": "Можно отменять только свои записи"}
+
+
 def test_bookings_list_includes_cancelled_and_sorted(client):
     later = book(client, slotStartAt=slot_iso(days_ahead=2, hour=12)).json()
     earlier = book(client, slotStartAt=slot_iso(days_ahead=1, hour=10)).json()
-    assert client.post(f"/api/bookings/{earlier['id']}/cancel/").status_code == 200
+    assert cancel(client, earlier).status_code == 200
     login_owner(client)
     items = client.get("/api/bookings/?owner_id=1").json()
     assert [b["id"] for b in items] == [earlier["id"], later["id"]]
@@ -556,7 +633,7 @@ def test_guest_happy_path_end_to_end(client):
     login_owner(client)
     assert [b["id"] for b in client.get(f"/api/bookings/?owner_id={owner_id}").json()] == [booking["id"]]
 
-    assert client.post(f"/api/bookings/{booking['id']}/cancel/").status_code == 200
+    assert cancel(client, booking).status_code == 200
     after_cancel = {s["startAt"]: s for s in client.get(slots_url).json()}
     assert after_cancel[chosen]["isAvailable"] is True
     assert book(client, event_type_id=event_type_id, slotStartAt=chosen).status_code == 201
@@ -904,15 +981,15 @@ def test_booking_create_returns_signed_guest_token(client):
 def test_guest_token_is_not_echoed_in_lists_or_cancel(client):
     created = book(client).json()
     token = created["guestToken"]
+    cancelled = cancel(client, created).json()
+    assert "guestToken" not in cancelled
+    assert token not in json.dumps(cancelled)
+
     login_owner(client)
     listed = client.get("/api/bookings/?owner_id=1").json()
     assert listed
     assert "guestToken" not in listed[0]
     assert token not in json.dumps(listed)
-
-    cancelled = client.post(f"/api/bookings/{created['id']}/cancel/").json()
-    assert "guestToken" not in cancelled
-    assert token not in json.dumps(cancelled)
 
 
 def test_my_bookings_returns_own_by_token_sorted_and_deduped(client):
@@ -940,7 +1017,7 @@ def test_my_bookings_returns_only_presented_tokens(client):
 
 def test_my_bookings_includes_cancelled_own_booking(client):
     created = book(client).json()
-    assert client.post(f"/api/bookings/{created['id']}/cancel/").status_code == 200
+    assert cancel(client, created).status_code == 200
     items = my_bookings(client, [created["guestToken"]]).json()
     assert [b["id"] for b in items] == [created["id"]]
     assert items[0]["status"] == "cancelled"
@@ -1069,6 +1146,9 @@ def test_frontend_guest_uses_tokens_and_sdk_for_my_bookings():
         "guestToken",
         "bookingsMy",
         "guestTokens",
+        "bookingsCancel",
+        "forgetBooking",
+        "body: { guestToken: guestToken }",
     ):
         assert fragment in script, fragment
     assert "bookingsList" not in script

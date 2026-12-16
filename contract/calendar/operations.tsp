@@ -116,6 +116,9 @@ interface Bookings {
   @post
   @route("{id}/cancel/")
   @summary("Отмена записи")
-  @doc("Идемпотентно: повторная отмена уже cancelled Booking — 200 с тем же статусом. Неизвестный id — 404. Отмена прошедшего (start ≤ now) confirmed Booking — 400.")
-  cancel(@path id: int32): Booking | BadRequest | NotFound | MethodNotAllowed;
+  @doc("Отмена авторизуется совпадающим guestToken этой Booking или Django-сессией владельца её owner_id (owner_id=1). Неизвестный id — 404 с Error; существующая чужая Booking без совпадающего токена и без сессии владельца её owner_id — 403 JSON с Error «Можно отменять только свои записи» (факт существования записи раскрывается осознанно). Своя Booking — 200 со статусом cancelled, идемпотентно для уже cancelled; своя прошедшая Booking (start ≤ now) — 400, статус не меняется. Отмена по сессии владельца требует валидный X-CSRFToken: без него — 403 JSON с Error, Booking не меняется. Гостевая отмена по токену без сессии владельца CSRF-токен не требует.")
+  cancel(
+    @path id: int32,
+    @body body?: CancelBookingRequest,
+  ): Booking | BadRequest | Forbidden | NotFound | MethodNotAllowed;
 }
