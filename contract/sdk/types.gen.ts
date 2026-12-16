@@ -50,6 +50,16 @@ export type BookingCreate = {
 };
 
 /**
+ * Booking в ответе на создание (201): дополнительно содержит непрозрачный подписанный guestToken, привязанный к этой Booking (ADR-0010).
+ */
+export type BookingWithToken = Booking & {
+    /**
+     * Непрозрачный подписанный токен этой Booking; возвращается только в ответе 201, не раскрывается в списках, отмене и «Моих бронях».
+     */
+    guestToken: string;
+};
+
+/**
  * Свой тип встречи гостя: сохраняется только в брони и не становится EventType владельца.
  */
 export type CustomEventType = {
@@ -92,7 +102,17 @@ export type EventTypeCreate = {
 };
 
 /**
- * Владелец календаря (GLOSSARY: Owner).
+ * Тело операции «Мои брони»: предъявленные гостевые токены.
+ */
+export type MyBookingsRequest = {
+    /**
+     * Сохранённые гостевые токены. Отсутствие, пустой список, невалидные или чужие токены дают 200 и пустой список.
+     */
+    guestTokens?: Array<string>;
+};
+
+/**
+ * Владелец календаря (GLOSSARY: Owner). В v1 единственный Owner имеет id 1; владелец входит через Django-сессию (ADR-0009).
  */
 export type Owner = {
     id: number;
@@ -157,6 +177,14 @@ export type BookingsListErrors = {
      */
     400: Error;
     /**
+     * 401 — требуется аутентификация владельца (JSON, без HTML-редиректа).
+     */
+    401: Error;
+    /**
+     * 403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).
+     */
+    403: Error;
+    /**
      * 405 — метод не поддерживается.
      */
     405: Error;
@@ -199,12 +227,41 @@ export type BookingsCreateError = BookingsCreateErrors[keyof BookingsCreateError
 
 export type BookingsCreateResponses = {
     /**
-     * 201 — запись создана.
+     * 201 — запись создана; содержит guestToken.
      */
-    201: Booking;
+    201: BookingWithToken;
 };
 
 export type BookingsCreateResponse = BookingsCreateResponses[keyof BookingsCreateResponses];
+
+export type BookingsMyData = {
+    body: MyBookingsRequest;
+    path?: never;
+    query?: never;
+    url: '/api/bookings/my/';
+};
+
+export type BookingsMyErrors = {
+    /**
+     * 400 — ошибка валидации запроса (параметры, сетка/слот/окно, email, поля EventType).
+     */
+    400: Error;
+    /**
+     * 405 — метод не поддерживается.
+     */
+    405: Error;
+};
+
+export type BookingsMyError = BookingsMyErrors[keyof BookingsMyErrors];
+
+export type BookingsMyResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: Array<Booking>;
+};
+
+export type BookingsMyResponse = BookingsMyResponses[keyof BookingsMyResponses];
 
 export type BookingsCancelData = {
     body?: never;
@@ -284,6 +341,14 @@ export type EventTypesCreateErrors = {
      * 400 — ошибка валидации запроса (параметры, сетка/слот/окно, email, поля EventType).
      */
     400: Error;
+    /**
+     * 401 — требуется аутентификация владельца (JSON, без HTML-редиректа).
+     */
+    401: Error;
+    /**
+     * 403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).
+     */
+    403: Error;
     /**
      * 405 — метод не поддерживается.
      */
@@ -383,3 +448,77 @@ export type OwnerSiteOwnerResponses = {
 };
 
 export type OwnerSiteOwnerResponse = OwnerSiteOwnerResponses[keyof OwnerSiteOwnerResponses];
+
+export type OwnerLoginLoginFormData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/owner/login/';
+};
+
+export type OwnerLoginLoginFormErrors = {
+    /**
+     * 405 — метод не поддерживается.
+     */
+    405: Error;
+};
+
+export type OwnerLoginLoginFormError = OwnerLoginLoginFormErrors[keyof OwnerLoginLoginFormErrors];
+
+export type OwnerLoginLoginFormResponses = {
+    /**
+     * HTML-оболочка фронтенда; данные загружаются через API.
+     */
+    200: string;
+};
+
+export type OwnerLoginLoginFormResponse = OwnerLoginLoginFormResponses[keyof OwnerLoginLoginFormResponses];
+
+export type OwnerLoginLoginData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/owner/login/';
+};
+
+export type OwnerLoginLoginErrors = {
+    /**
+     * 403 — доступ запрещён на HTML-маршруте (например, CSRF-проверка формы).
+     */
+    403: string;
+    /**
+     * 405 — метод не поддерживается.
+     */
+    405: Error;
+};
+
+export type OwnerLoginLoginError = OwnerLoginLoginErrors[keyof OwnerLoginLoginErrors];
+
+export type OwnerLoginLoginResponses = {
+    /**
+     * HTML-оболочка фронтенда; данные загружаются через API.
+     */
+    200: string;
+};
+
+export type OwnerLoginLoginResponse = OwnerLoginLoginResponses[keyof OwnerLoginLoginResponses];
+
+export type OwnerLogoutLogoutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/owner/logout/';
+};
+
+export type OwnerLogoutLogoutErrors = {
+    /**
+     * 403 — доступ запрещён на HTML-маршруте (например, CSRF-проверка формы).
+     */
+    403: string;
+    /**
+     * 405 — метод не поддерживается.
+     */
+    405: Error;
+};
+
+export type OwnerLogoutLogoutError = OwnerLogoutLogoutErrors[keyof OwnerLogoutLogoutErrors];

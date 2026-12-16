@@ -21,6 +21,18 @@
     return ui.errorText(result, fallback);
   }
 
+  function csrfToken() {
+    var match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    if (!match) {
+      return "";
+    }
+    try {
+      return decodeURIComponent(match[1]);
+    } catch (error) {
+      return match[1];
+    }
+  }
+
   function emptyItem(text) {
     var item = document.createElement("li");
     item.className = "muted";
@@ -85,16 +97,12 @@
   }
 
   function renderOwnerBookings(items) {
-    var now = Date.now();
-    var upcoming = items.filter(function (booking) {
-      return booking.status === "confirmed" && new Date(booking.slotStartAt).getTime() >= now;
-    });
     ownerBookingsList.innerHTML = "";
-    if (!upcoming.length) {
-      ownerBookingsList.appendChild(emptyItem("Предстоящих встреч нет"));
+    if (!items.length) {
+      ownerBookingsList.appendChild(emptyItem("Записей пока нет"));
       return;
     }
-    upcoming.forEach(function (booking) {
+    items.forEach(function (booking) {
       var item = document.createElement("li");
       item.textContent =
         formatDateTime(booking.slotStartAt) +
@@ -170,7 +178,10 @@
     if (description.trim()) {
       body.description = description;
     }
-    var result = await api.eventTypesCreate({ body: body });
+    var result = await api.eventTypesCreate({
+      body: body,
+      headers: { "X-CSRFToken": csrfToken() },
+    });
     if (result.error) {
       setMessage("Ошибка: " + errorText(result, "не удалось создать тип встречи"));
       return;

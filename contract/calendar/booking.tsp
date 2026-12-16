@@ -19,6 +19,18 @@ model Booking {
   status: "confirmed" | "cancelled";
 }
 
+@doc("Booking в ответе на создание (201): дополнительно содержит непрозрачный подписанный guestToken, привязанный к этой Booking (ADR-0010).")
+model BookingWithToken extends Booking {
+  @doc("Непрозрачный подписанный токен этой Booking; возвращается только в ответе 201, не раскрывается в списках, отмене и «Моих бронях».")
+  guestToken: string;
+}
+
+@doc("Тело операции «Мои брони»: предъявленные гостевые токены.")
+model MyBookingsRequest {
+  @doc("Сохранённые гостевые токены. Отсутствие, пустой список, невалидные или чужие токены дают 200 и пустой список.")
+  guestTokens?: string[];
+}
+
 @doc("Свой тип встречи гостя: сохраняется только в брони и не становится EventType владельца.")
 model CustomEventType {
   title: string;

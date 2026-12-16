@@ -3,13 +3,17 @@
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from .guest_token import new_nonce, parse_guest_token, sign_guest_token
+
 MOSCOW_TZ = ZoneInfo("Europe/Moscow")
 WORK_START_HOUR = 9
 WORK_END_HOUR = 18
 WINDOW_DAYS = 14
 
+OWNER_ID = 1
+
 OWNERS = [
-    {"id": 1, "name": "Алекс", "email": "alex@example.com"},
+    {"id": OWNER_ID, "name": "Алекс", "email": "alex@example.com"},
 ]
 
 EVENT_TYPES = [
@@ -25,16 +29,42 @@ EVENT_TYPES = [
 _SEED_EVENT_TYPES = [dict(event_type) for event_type in EVENT_TYPES]
 
 _bookings: dict[int, dict] = {}
+_guest_nonces: dict[int, str] = {}
 _next_id = 1
 _next_event_type_id = max(event_type["id"] for event_type in _SEED_EVENT_TYPES) + 1
 
 
 def reset_store() -> None:
-    global _bookings, _next_id, _next_event_type_id
+    global _bookings, _guest_nonces, _next_id, _next_event_type_id
     _bookings = {}
+    _guest_nonces = {}
     _next_id = 1
     EVENT_TYPES[:] = [dict(event_type) for event_type in _SEED_EVENT_TYPES]
     _next_event_type_id = max(event_type["id"] for event_type in EVENT_TYPES) + 1
+
+
+def issue_guest_token(booking_id: int) -> str:
+    """Issue a signed token for an existing Booking (ADR-0010)."""
+    nonce = new_nonce()
+    _guest_nonces[booking_id] = nonce
+    return sign_guest_token(booking_id, nonce)
+
+
+def find_bookings_by_tokens(tokens: list[str]) -> list[dict]:
+    """Return only Bookings whose presented tokens are valid and still exist."""
+    found: dict[int, dict] = {}
+    for token in tokens:
+        parsed = parse_guest_token(token)
+        if parsed is None:
+            continue
+        booking_id, nonce = parsed
+        if _guest_nonces.get(booking_id) != nonce:
+            continue
+        booking = _bookings.get(booking_id)
+        if booking is None:
+            continue
+        found[booking_id] = booking
+    return sorted(found.values(), key=lambda b: b["slotStartAt"])
 
 
 def list_bookings(owner_id: int | None = None) -> list[dict]:

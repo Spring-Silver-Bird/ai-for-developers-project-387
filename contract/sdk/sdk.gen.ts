@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { BookingsCancelData, BookingsCancelErrors, BookingsCancelResponses, BookingsCreateData, BookingsCreateErrors, BookingsCreateResponses, BookingsListData, BookingsListErrors, BookingsListResponses, EventTypesCreateData, EventTypesCreateErrors, EventTypesCreateResponses, EventTypesListData, EventTypesListErrors, EventTypesListResponses, OwnerSiteOwnerData, OwnerSiteOwnerErrors, OwnerSiteOwnerResponses, OwnersListData, OwnersListErrors, OwnersListResponses, SiteIndexData, SiteIndexErrors, SiteIndexResponses, SlotsListData, SlotsListErrors, SlotsListResponses } from './types.gen';
+import type { BookingsCancelData, BookingsCancelErrors, BookingsCancelResponses, BookingsCreateData, BookingsCreateErrors, BookingsCreateResponses, BookingsListData, BookingsListErrors, BookingsListResponses, BookingsMyData, BookingsMyErrors, BookingsMyResponses, EventTypesCreateData, EventTypesCreateErrors, EventTypesCreateResponses, EventTypesListData, EventTypesListErrors, EventTypesListResponses, OwnerLoginLoginData, OwnerLoginLoginErrors, OwnerLoginLoginFormData, OwnerLoginLoginFormErrors, OwnerLoginLoginFormResponses, OwnerLoginLoginResponses, OwnerLogoutLogoutData, OwnerLogoutLogoutErrors, OwnerSiteOwnerData, OwnerSiteOwnerErrors, OwnerSiteOwnerResponses, OwnersListData, OwnersListErrors, OwnersListResponses, SiteIndexData, SiteIndexErrors, SiteIndexResponses, SlotsListData, SlotsListErrors, SlotsListResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -21,24 +21,38 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 /**
  * UI календаря
  *
- * Статическая оболочка гостевой страницы; данные загружаются только через API.
+ * Статическая оболочка гостевой страницы; данные загружаются только через API. Выставляет cookie csrftoken.
  */
 export const siteIndex = <ThrowOnError extends boolean = false>(options?: Options<SiteIndexData, ThrowOnError>): RequestResult<SiteIndexResponses, SiteIndexErrors, ThrowOnError> => (options?.client ?? client).get<SiteIndexResponses, SiteIndexErrors, ThrowOnError>({ url: '/', ...options });
 
 /**
  * Список записей
  *
- * owner_id — int32; невалидное значение — 400, неизвестный owner даёт пустой список. Возвращает confirmed и cancelled, упорядочено по старту Slot. Сценарий владельца: предстоящие встречи — confirmed с slotStartAt ≥ now; фильтр выполняется на клиенте.
+ * Только для владельца: требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа и без данных Booking). owner_id — int32; невалидное значение — 400; owner_id, не равный 1 (id владельца сессии), — 403 JSON с Error; без owner_id возвращает записи владельца сессии. Возвращает все записи владельца (confirmed и cancelled), упорядочено по старту Slot; страница владельца показывает их со статусами.
  */
 export const bookingsList = <ThrowOnError extends boolean = false>(options?: Options<BookingsListData, ThrowOnError>): RequestResult<BookingsListResponses, BookingsListErrors, ThrowOnError> => (options?.client ?? client).get<BookingsListResponses, BookingsListErrors, ThrowOnError>({ url: '/api/bookings/', ...options });
 
 /**
  * Создание бронирования
  *
- * Старт — по сетке :00/:30 в рабочих часах 9:00–18:00 (Europe/Moscow; последний старт 17:30). Окно — календарными днями [today, today + 14] (Europe/Moscow), прошлое отклоняется. Наивный slotStartAt трактуется как Europe/Moscow. Тип встречи — либо event_type_id владельца, либо customEventType с обязательным owner_id; оба одновременно или ни одного — 400.
+ * Старт — по сетке :00/:30 в рабочих часах 9:00–18:00 (Europe/Moscow; последний старт 17:30). Окно — календарными днями [today, today + 14] (Europe/Moscow), прошлое отклоняется. Наивный slotStartAt трактуется как Europe/Moscow. Тип встречи — либо event_type_id владельца, либо customEventType с обязательным owner_id; оба одновременно или ни одного — 400. Успешный ответ 201 содержит непрозрачный подписанный guestToken, привязанный к созданной Booking.
  */
 export const bookingsCreate = <ThrowOnError extends boolean = false>(options: Options<BookingsCreateData, ThrowOnError>): RequestResult<BookingsCreateResponses, BookingsCreateErrors, ThrowOnError> => (options.client ?? client).post<BookingsCreateResponses, BookingsCreateErrors, ThrowOnError>({
     url: '/api/bookings/',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Мои брони по гостевым токенам
+ *
+ * Гостевой сценарий: возвращает только Booking, чьи предъявленные guestToken валидны и соответствуют существующим записям (confirmed и cancelled), без дублей, упорядоченно по старту Slot. Без токенов, с невалидными или чужими токенами — 200 и пустой список, без раскрытия чужих данных. Email идентификатором не является. guestToken в ответе не эхо-возвращается.
+ */
+export const bookingsMy = <ThrowOnError extends boolean = false>(options: Options<BookingsMyData, ThrowOnError>): RequestResult<BookingsMyResponses, BookingsMyErrors, ThrowOnError> => (options.client ?? client).post<BookingsMyResponses, BookingsMyErrors, ThrowOnError>({
+    url: '/api/bookings/my/',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -63,7 +77,7 @@ export const eventTypesList = <ThrowOnError extends boolean = false>(options?: O
 /**
  * Создание типа встречи
  *
- * Сценарий владельца: добавить тип встречи. owner_id должен существовать, title — непустая строка, description — строка или отсутствует, duration_minutes — только 30. Редактирование и удаление типов встреч в v1 не входят.
+ * Сценарий владельца: добавить тип встречи. Требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа) и валидный CSRF-токен (X-CSRFToken; без него — 403 JSON с Error, тип не создаётся). owner_id должен быть равен 1 (id единственного Owner); любой другой owner_id, включая несуществующий, — 403 JSON с Error. title — непустая строка, description — строка или отсутствует, duration_minutes — только 30; невалидное тело — 400. Редактирование и удаление типов встреч в v1 не входят.
  */
 export const eventTypesCreate = <ThrowOnError extends boolean = false>(options: Options<EventTypesCreateData, ThrowOnError>): RequestResult<EventTypesCreateResponses, EventTypesCreateErrors, ThrowOnError> => (options.client ?? client).post<EventTypesCreateResponses, EventTypesCreateErrors, ThrowOnError>({
     url: '/api/event-types/',
@@ -91,6 +105,27 @@ export const slotsList = <ThrowOnError extends boolean = false>(options: Options
 /**
  * UI страницы владельца
  *
- * Статическая оболочка страницы владельца; типы встреч и брони загружаются через API.
+ * Оболочка страницы владельца; типы встреч и брони загружаются через API. Требует Django-сессию владельца: анонимный GET перенаправляется (302) на /owner/login/ и оболочку не получает. Выставляет cookie csrftoken.
  */
 export const ownerSiteOwner = <ThrowOnError extends boolean = false>(options?: Options<OwnerSiteOwnerData, ThrowOnError>): RequestResult<OwnerSiteOwnerResponses, OwnerSiteOwnerErrors, ThrowOnError> => (options?.client ?? client).get<OwnerSiteOwnerResponses, OwnerSiteOwnerErrors, ThrowOnError>({ url: '/owner/', ...options });
+
+/**
+ * Форма входа владельца
+ *
+ * HTML-форма входа (username/password) с CSRF-токеном. Выставляет cookie csrftoken.
+ */
+export const ownerLoginLoginForm = <ThrowOnError extends boolean = false>(options?: Options<OwnerLoginLoginFormData, ThrowOnError>): RequestResult<OwnerLoginLoginFormResponses, OwnerLoginLoginFormErrors, ThrowOnError> => (options?.client ?? client).get<OwnerLoginLoginFormResponses, OwnerLoginLoginFormErrors, ThrowOnError>({ url: '/owner/login/', ...options });
+
+/**
+ * Вход владельца
+ *
+ * Проверяет username/password из HTML-формы (application/x-www-form-urlencoded: username, password, csrfmiddlewaretoken). Корректные учётные данные создают Django-сессию владельца и перенаправляют (302) на /owner/; неверные — не создают сессию и показывают отказ в HTML-форме. Запрос без валидного CSRF-токена получает 403 и сессию не создаёт.
+ */
+export const ownerLoginLogin = <ThrowOnError extends boolean = false>(options?: Options<OwnerLoginLoginData, ThrowOnError>): RequestResult<OwnerLoginLoginResponses, OwnerLoginLoginErrors, ThrowOnError> => (options?.client ?? client).post<OwnerLoginLoginResponses, OwnerLoginLoginErrors, ThrowOnError>({ url: '/owner/login/', ...options });
+
+/**
+ * Выход владельца
+ *
+ * Завершает Django-сессию владельца и перенаправляет (302) на /owner/login/. Только POST с валидным CSRF-токеном: не-POST — 405, без валидного CSRF — 403; в обоих случаях сессия не завершается.
+ */
+export const ownerLogoutLogout = <ThrowOnError extends boolean = false>(options?: Options<OwnerLogoutLogoutData, ThrowOnError>): RequestResult<unknown, OwnerLogoutLogoutErrors, ThrowOnError> => (options?.client ?? client).post<unknown, OwnerLogoutLogoutErrors, ThrowOnError>({ url: '/owner/logout/', ...options });

@@ -12,11 +12,24 @@ model HtmlPage {
   @body body: string;
 }
 
+@doc("302 — HTML-редирект.")
+model HtmlRedirect {
+  @statusCode statusCode: 302;
+  @header location: string;
+}
+
+@doc("403 — доступ запрещён на HTML-маршруте (например, CSRF-проверка формы).")
+model HtmlForbidden {
+  @statusCode statusCode: 403;
+  @header contentType: "text/html";
+  @body body: string;
+}
+
 @route("/")
 interface Site {
   @get
   @summary("UI календаря")
-  @doc("Статическая оболочка гостевой страницы; данные загружаются только через API.")
+  @doc("Статическая оболочка гостевой страницы; данные загружаются только через API. Выставляет cookie csrftoken.")
   index(): HtmlPage | MethodNotAllowed;
 }
 
@@ -24,8 +37,29 @@ interface Site {
 interface OwnerSite {
   @get
   @summary("UI страницы владельца")
-  @doc("Статическая оболочка страницы владельца; типы встреч и брони загружаются через API.")
-  owner(): HtmlPage | MethodNotAllowed;
+  @doc("Оболочка страницы владельца; типы встреч и брони загружаются через API. Требует Django-сессию владельца: анонимный GET перенаправляется (302) на /owner/login/ и оболочку не получает. Выставляет cookie csrftoken.")
+  owner(): HtmlPage | HtmlRedirect | MethodNotAllowed;
+}
+
+@route("/owner/login/")
+interface OwnerLogin {
+  @get
+  @summary("Форма входа владельца")
+  @doc("HTML-форма входа (username/password) с CSRF-токеном. Выставляет cookie csrftoken.")
+  loginForm(): HtmlPage | MethodNotAllowed;
+
+  @post
+  @summary("Вход владельца")
+  @doc("Проверяет username/password из HTML-формы (application/x-www-form-urlencoded: username, password, csrfmiddlewaretoken). Корректные учётные данные создают Django-сессию владельца и перенаправляют (302) на /owner/; неверные — не создают сессию и показывают отказ в HTML-форме. Запрос без валидного CSRF-токена получает 403 и сессию не создаёт.")
+  login(): HtmlRedirect | HtmlPage | HtmlForbidden | MethodNotAllowed;
+}
+
+@route("/owner/logout/")
+interface OwnerLogout {
+  @post
+  @summary("Выход владельца")
+  @doc("Завершает Django-сессию владельца и перенаправляет (302) на /owner/login/. Только POST с валидным CSRF-токеном: не-POST — 405, без валидного CSRF — 403; в обоих случаях сессия не завершается.")
+  logout(): HtmlRedirect | HtmlForbidden | MethodNotAllowed;
 }
 
 @route("/api/owners/")
@@ -45,8 +79,8 @@ interface EventTypes {
 
   @post
   @summary("Создание типа встречи")
-  @doc("Сценарий владельца: добавить тип встречи. owner_id должен существовать, title — непустая строка, description — строка или отсутствует, duration_minutes — только 30. Редактирование и удаление типов встреч в v1 не входят.")
-  create(@body body: EventTypeCreate): CreatedEventType | BadRequest | MethodNotAllowed;
+  @doc("Сценарий владельца: добавить тип встречи. Требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа) и валидный CSRF-токен (X-CSRFToken; без него — 403 JSON с Error, тип не создаётся). owner_id должен быть равен 1 (id единственного Owner); любой другой owner_id, включая несуществующий, — 403 JSON с Error. title — непустая строка, description — строка или отсутствует, duration_minutes — только 30; невалидное тело — 400. Редактирование и удаление типов встреч в v1 не входят.")
+  create(@body body: EventTypeCreate): CreatedEventType | BadRequest | Unauthorized | Forbidden | MethodNotAllowed;
 }
 
 @route("/api/slots/")
@@ -65,13 +99,19 @@ interface Slots {
 interface Bookings {
   @get
   @summary("Список записей")
-  @doc("owner_id — int32; невалидное значение — 400, неизвестный owner даёт пустой список. Возвращает confirmed и cancelled, упорядочено по старту Slot. Сценарий владельца: предстоящие встречи — confirmed с slotStartAt ≥ now; фильтр выполняется на клиенте.")
-  list(@query owner_id?: int32): Booking[] | BadRequest | MethodNotAllowed;
+  @doc("Только для владельца: требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа и без данных Booking). owner_id — int32; невалидное значение — 400; owner_id, не равный 1 (id владельца сессии), — 403 JSON с Error; без owner_id возвращает записи владельца сессии. Возвращает все записи владельца (confirmed и cancelled), упорядочено по старту Slot; страница владельца показывает их со статусами.")
+  list(@query owner_id?: int32): Booking[] | BadRequest | Unauthorized | Forbidden | MethodNotAllowed;
 
   @post
   @summary("Создание бронирования")
-  @doc("Старт — по сетке :00/:30 в рабочих часах 9:00–18:00 (Europe/Moscow; последний старт 17:30). Окно — календарными днями [today, today + 14] (Europe/Moscow), прошлое отклоняется. Наивный slotStartAt трактуется как Europe/Moscow. Тип встречи — либо event_type_id владельца, либо customEventType с обязательным owner_id; оба одновременно или ни одного — 400.")
+  @doc("Старт — по сетке :00/:30 в рабочих часах 9:00–18:00 (Europe/Moscow; последний старт 17:30). Окно — календарными днями [today, today + 14] (Europe/Moscow), прошлое отклоняется. Наивный slotStartAt трактуется как Europe/Moscow. Тип встречи — либо event_type_id владельца, либо customEventType с обязательным owner_id; оба одновременно или ни одного — 400. Успешный ответ 201 содержит непрозрачный подписанный guestToken, привязанный к созданной Booking.")
   create(@body body: BookingCreate): CreatedBooking | BadRequest | SlotConflict | MethodNotAllowed;
+
+  @post
+  @route("my/")
+  @summary("Мои брони по гостевым токенам")
+  @doc("Гостевой сценарий: возвращает только Booking, чьи предъявленные guestToken валидны и соответствуют существующим записям (confirmed и cancelled), без дублей, упорядоченно по старту Slot. Без токенов, с невалидными или чужими токенами — 200 и пустой список, без раскрытия чужих данных. Email идентификатором не является. guestToken в ответе не эхо-возвращается.")
+  my(@body body: MyBookingsRequest): Booking[] | BadRequest | MethodNotAllowed;
 
   @post
   @route("{id}/cancel/")

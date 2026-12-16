@@ -19,6 +19,20 @@ model BadRequest {
 }
 
 @error
+@doc("401 — требуется аутентификация владельца (JSON, без HTML-редиректа).")
+model Unauthorized {
+  @statusCode statusCode: 401;
+  @body body: Error;
+}
+
+@error
+@doc("403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).")
+model Forbidden {
+  @statusCode statusCode: 403;
+  @body body: Error;
+}
+
+@error
 @doc("404 — не найдено.")
 model NotFound {
   @statusCode statusCode: 404;
@@ -41,10 +55,10 @@ model MethodNotAllowed {
 
 // Общие типы успешных ответов с нестандартным статусом.
 
-@doc("201 — запись создана.")
+@doc("201 — запись создана; содержит guestToken.")
 model CreatedBooking {
   @statusCode statusCode: 201;
-  @body body: Booking;
+  @body body: BookingWithToken;
 }
 
 @doc("201 — тип встречи создан.")

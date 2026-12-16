@@ -17,7 +17,7 @@
 
 - спецификация v1 — [python-project-386#8](https://github.com/Spring-Silver-Bird/python-project-386/issues/8);
 - карта решений и границ — [python-project-386#2](https://github.com/Spring-Silver-Bird/python-project-386/issues/2);
-- решения — `docs/adr/` (`0001`–`0008`);
+- решения — `docs/adr/` (`0001`–`0010`);
 - доменный словарь — `GLOSSARY.md`.
 
 ## Стек
@@ -49,6 +49,8 @@ make migrate
 make dev    # dev-сервер Django
 make start  # prod-режим через gunicorn
 ```
+
+Страница владельца — `/owner/`; вход — `/owner/login/`. В dev/CI используется учётка из `.env.example`: `owner` / `owner-dev-password` (переопределяется `OWNER_USERNAME`/`OWNER_PASSWORD`). Гость видит свои записи в разделе «Мои записи» по сохранённому в браузере `guestToken` (`localStorage`); очистка хранилища или рестарт сервера (брони в памяти) скрывает старые записи.
 
 Проверки:
 

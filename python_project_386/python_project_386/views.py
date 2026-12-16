@@ -4,25 +4,33 @@ import json
 from datetime import date, datetime
 from functools import wraps
 
-from django.http import JsonResponse
-from django.shortcuts import render
+from django.conf import settings
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
+from django.middleware.csrf import CsrfViewMiddleware
+from django.shortcuts import redirect, render
 from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 
 from .calendar_store import (
     MOSCOW_TZ,
+    OWNER_ID,
     OWNERS,
     WINDOW_DAYS,
     build_slots_for_date,
     cancel_booking,
     create_booking,
     create_event_type,
+    find_bookings_by_tokens,
     get_event_type,
     get_owner,
+    issue_guest_token,
     list_bookings,
     list_event_types,
     parse_moscow_dt,
 )
+from .owner_auth import ensure_owner_user
 
 
 def _as_int(value):
@@ -49,16 +57,68 @@ def api_methods(*methods):
     return decorator
 
 
+def _is_owner_user(user):
+    return user.is_authenticated and user.get_username() == settings.OWNER_USERNAME
+
+
+def _is_owner_request(request):
+    return _is_owner_user(request.user)
+
+
+def _dummy_view(request):
+    return HttpResponse()
+
+
+def _enforce_csrf(request):
+    """Run Django CSRF verification for views exempted so anonymous calls get 401 first."""
+    middleware = CsrfViewMiddleware(_dummy_view)
+    return middleware.process_view(request, _dummy_view, (), {})
+
+
+def csrf_failure(request, reason=""):
+    """Return JSON Error for API CSRF failures; HTML 403 for other endpoints."""
+    if request.path.startswith("/api/"):
+        return JsonResponse({"error": "CSRF verification failed"}, status=403)
+    return HttpResponseForbidden("CSRF verification failed")
+
+
 @api_methods("GET")
+@ensure_csrf_cookie
 def index(request):
     """Serve the guest frontend shell; all data comes from the JSON API."""
     return render(request, "index.html")
 
 
 @api_methods("GET")
+@login_required
+@ensure_csrf_cookie
 def owner_page(request):
-    """Serve the owner frontend shell; all data comes from the JSON API."""
+    """Serve the owner frontend shell (requires owner session); data comes from the JSON API."""
     return render(request, "owner.html")
+
+
+@ensure_csrf_cookie
+@api_methods("GET", "POST")
+def owner_login(request):
+    """Owner login form (GET) and Django session login (POST, CSRF-protected)."""
+    error = None
+    if request.method == "POST":
+        ensure_owner_user()
+        username = request.POST.get("username", "")
+        password = request.POST.get("password", "")
+        user = authenticate(request, username=username, password=password)
+        if user is not None and _is_owner_user(user):
+            login(request, user)
+            return redirect("owner")
+        error = "Неверный логин или пароль"
+    return render(request, "owner_login.html", {"error": error})
+
+
+@api_methods("POST")
+def owner_logout(request):
+    """End the owner session (POST with CSRF only)."""
+    logout(request)
+    return redirect("owner-login")
 
 
 @api_methods("GET")
@@ -69,7 +129,7 @@ def api_owners(request):
 @csrf_exempt
 @api_methods("GET", "POST")
 def api_event_types(request):
-    """GET -> list, POST -> create (owner scenario, ADR-0007)."""
+    """GET -> public list, POST -> owner-only create with CSRF (ADR-0009)."""
     if request.method == "POST":
         return api_event_types_create(request)
     owner_id = request.GET.get("owner_id")
@@ -84,6 +144,11 @@ def api_event_types(request):
 
 
 def api_event_types_create(request):
+    if not _is_owner_request(request):
+        return JsonResponse({"error": "owner authentication required"}, status=401)
+    csrf_error = _enforce_csrf(request)
+    if csrf_error is not None:
+        return csrf_error
     try:
         payload = json.loads(request.body.decode("utf-8") or "{}")
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -96,6 +161,8 @@ def api_event_types_create(request):
     description = payload.get("description")
     if owner_id is None:
         return JsonResponse({"error": "owner_id required"}, status=400)
+    if owner_id != OWNER_ID:
+        return JsonResponse({"error": "forbidden"}, status=403)
     if not isinstance(title, str):
         return JsonResponse({"error": "title required"}, status=400)
     if duration_minutes is None:
@@ -145,20 +212,25 @@ def api_slots(request):
 
 
 def api_bookings_list(request):
+    if not _is_owner_request(request):
+        return JsonResponse({"error": "owner authentication required"}, status=401)
     owner_id = request.GET.get("owner_id")
-    oid = None
-    if owner_id is not None:
+    if owner_id is None:
+        oid = OWNER_ID
+    else:
         try:
             oid = int(owner_id)
         except ValueError:
             return JsonResponse({"error": "invalid owner_id"}, status=400)
+        if oid != OWNER_ID:
+            return JsonResponse({"error": "forbidden"}, status=403)
     return JsonResponse(list_bookings(oid), safe=False)
 
 
 @csrf_exempt
 @api_methods("GET", "POST")
 def api_bookings(request):
-    """GET /api/bookings/ -> list, POST /api/bookings/ -> create (per contract)."""
+    """GET /api/bookings/ -> owner list, POST /api/bookings/ -> public create."""
     if request.method == "GET":
         return api_bookings_list(request)
     return api_bookings_create(request)
@@ -202,7 +274,28 @@ def api_bookings_create(request):
     )
     if err:
         return JsonResponse({"error": err}, status=status)
-    return JsonResponse(booking, status=201)
+    payload = dict(booking)
+    payload["guestToken"] = issue_guest_token(booking["id"])
+    return JsonResponse(payload, status=201)
+
+
+@csrf_exempt
+@api_methods("POST")
+def api_bookings_my(request):
+    """Guest 'my bookings': return only Bookings whose presented tokens are valid."""
+    try:
+        raw = request.body.decode("utf-8")
+        payload = json.loads(raw) if raw.strip() else {}
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "invalid JSON"}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({"error": "invalid JSON body"}, status=400)
+    tokens = payload.get("guestTokens", [])
+    if tokens is None:
+        tokens = []
+    if not isinstance(tokens, list) or any(not isinstance(token, str) for token in tokens):
+        return JsonResponse({"error": "guestTokens must be a list of strings"}, status=400)
+    return JsonResponse(find_bookings_by_tokens(tokens), safe=False)
 
 
 @csrf_exempt

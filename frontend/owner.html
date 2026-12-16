@@ -9,7 +9,13 @@
 </head>
 <body>
   <h1>Календарь звонков — владелец</h1>
-  <p><a href="/">К гостевой странице</a></p>
+  <p>
+    <a href="/">К гостевой странице</a>
+    <form id="logout" method="post" action="/owner/logout/">
+      {% csrf_token %}
+      <button type="submit">Выйти</button>
+    </form>
+  </p>
 
   <label>Владелец <select id="owner"></select></label>
 
@@ -24,7 +30,7 @@
     <button type="submit">Создать тип встречи</button>
   </form>
 
-  <h2>Предстоящие встречи</h2>
+  <h2>Все встречи</h2>
   <ul id="ownerBookings"></ul>
   <p id="msg"></p>
 
