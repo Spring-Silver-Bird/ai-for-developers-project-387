@@ -6,6 +6,7 @@ import {
   bookingsCancel,
   bookingsCreate,
   bookingsList,
+  bookingsMy,
   eventTypesCreate,
   eventTypesList,
   ownersList,
@@ -21,5 +22,6 @@ client.setConfig({ baseUrl: "" });
   slotsList,
   bookingsList,
   bookingsCreate,
+  bookingsMy,
   bookingsCancel,
 };

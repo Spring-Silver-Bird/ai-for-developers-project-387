@@ -66,6 +66,8 @@ jobs:
           node-version: "22"
       - name: Install Python dependencies
         run: uv sync --locked
+      - name: Apply migrations
+        run: uv run python python_project_386/manage.py migrate --noinput
       - name: Install e2e dependencies
         working-directory: e2e
         run: npm ci

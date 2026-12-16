@@ -11,15 +11,20 @@ import pytest
 from contract_gen.models import (
     Booking,
     BookingCreate,
+    BookingWithToken,
     CustomEventType,
     Error,
     EventType,
     EventTypeCreate,
+    MyBookingsRequest,
     Owner,
     Slot,
 )
 from django.utils import timezone
 from python_project_386.calendar_store import MOSCOW_TZ, reset_store
+from python_project_386.owner_auth import ensure_owner_user
+
+pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
@@ -27,6 +32,10 @@ def clean_store():
     reset_store()
     yield
     reset_store()
+
+
+def login_owner(client):
+    client.force_login(ensure_owner_user())
 
 
 def slot_iso(days_ahead=1, hour=10, minute=0):
@@ -57,6 +66,7 @@ def test_event_types_match_generated_type(client):
 
 
 def test_create_event_type_matches_generated_types(client):
+    login_owner(client)
     payload = EventTypeCreate(
         owner_id=1,
         title="Знакомство",
@@ -91,16 +101,32 @@ def test_booking_lifecycle_matches_generated_types(client):
     }
     r = client.post("/api/bookings/", data=json.dumps(payload), content_type="application/json")
     assert r.status_code == 201
-    booking = Booking.model_validate(r.json())
+    booking = BookingWithToken.model_validate(r.json())
     assert booking.status.value == "confirmed"
+    assert booking.guestToken
 
     r = client.post("/api/bookings/", data=json.dumps(payload), content_type="application/json")
     assert r.status_code == 409
     Error.model_validate(r.json())
 
+    my_request = MyBookingsRequest(guestTokens=[booking.guestToken])
+    r = client.post(
+        "/api/bookings/my/",
+        data=my_request.model_dump_json(exclude_none=True),
+        content_type="application/json",
+    )
+    assert r.status_code == 200
+    mine = [Booking.model_validate(b) for b in r.json()]
+    assert [b.id for b in mine] == [booking.id]
+
     r = client.post(f"/api/bookings/{booking.id}/cancel/")
     assert r.status_code == 200
     assert Booking.model_validate(r.json()).status.value == "cancelled"
+
+    login_owner(client)
+    owner_list = client.get("/api/bookings/?owner_id=1").json()
+    assert all("guestToken" not in b for b in owner_list)
+    assert [Booking.model_validate(b) for b in owner_list][0].id == booking.id
 
 
 def test_custom_booking_matches_generated_types(client):
@@ -117,12 +143,13 @@ def test_custom_booking_matches_generated_types(client):
         content_type="application/json",
     )
     assert r.status_code == 201
-    booking = Booking.model_validate(r.json())
+    booking = BookingWithToken.model_validate(r.json())
     assert booking.event_type_id is None
     assert booking.eventTypeTitle == "Свой звонок"
 
 
 def test_validation_errors_match_generated_error_type(client):
+    login_owner(client)
     responses = [
         client.get("/api/event-types/?owner_id=abc"),
         client.get("/api/bookings/?owner_id=abc"),
@@ -132,6 +159,33 @@ def test_validation_errors_match_generated_error_type(client):
     for r in responses:
         assert r.status_code == 400
         Error.model_validate(r.json())
+
+
+def test_auth_errors_match_generated_error_type(client):
+    r = client.get("/api/bookings/?owner_id=1")
+    assert r.status_code == 401
+    Error.model_validate(r.json())
+
+    r = client.post(
+        "/api/event-types/",
+        data=json.dumps({"owner_id": 1, "title": "Знакомство", "duration_minutes": 30}),
+        content_type="application/json",
+    )
+    assert r.status_code == 401
+    Error.model_validate(r.json())
+
+    login_owner(client)
+    r = client.get("/api/bookings/?owner_id=2")
+    assert r.status_code == 403
+    Error.model_validate(r.json())
+
+    r = client.post(
+        "/api/event-types/",
+        data=json.dumps({"owner_id": 2, "title": "Знакомство", "duration_minutes": 30}),
+        content_type="application/json",
+    )
+    assert r.status_code == 403
+    Error.model_validate(r.json())
 
 
 def test_missing_booking_error_matches_generated_error_type(client):

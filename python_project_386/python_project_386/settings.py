@@ -28,7 +28,18 @@ SECRET_KEY = os.getenv("SECRET_KEY", "django-insecure-dev-only-change-me")
 DEBUG = env_bool("DEBUG", True)
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1,calendar.test")
 
+# Single owner account (ADR-0009). Defaults are dev/CI/e2e values, not secrets.
+OWNER_USERNAME = os.getenv("OWNER_USERNAME", "owner")
+OWNER_PASSWORD = os.getenv("OWNER_PASSWORD", "owner-dev-password")
+
+# Guest token signing secret (ADR-0010). Dev/CI default is not a secret.
+GUEST_TOKEN_SECRET = os.getenv("GUEST_TOKEN_SECRET", "guest-token-dev-only-change-me")
+
+LOGIN_URL = "/owner/login/"
+CSRF_FAILURE_VIEW = "python_project_386.views.csrf_failure"
+
 INSTALLED_APPS = [
+    "python_project_386.apps.CallCalendarConfig",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",

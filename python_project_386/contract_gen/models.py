@@ -32,6 +32,13 @@ class Booking(BaseModel):
     status: Status
 
 
+class BookingWithToken(Booking):
+    guestToken: str = Field(
+        ...,
+        description='Непрозрачный подписанный токен этой Booking; возвращается только в ответе 201, не раскрывается в списках, отмене и «Моих бронях».',
+    )
+
+
 class CustomEventType(BaseModel):
     title: str
     description: str | None = None
@@ -61,6 +68,13 @@ class EventTypeCreate(BaseModel):
     description: str | None = None
     duration_minutes: DurationMinutes = Field(
         ..., description='Только 30, другие длительности не поддерживаются.'
+    )
+
+
+class MyBookingsRequest(BaseModel):
+    guestTokens: list[str] | None = Field(
+        None,
+        description='Сохранённые гостевые токены. Отсутствие, пустой список, невалидные или чужие токены дают 200 и пустой список.',
     )
 
 

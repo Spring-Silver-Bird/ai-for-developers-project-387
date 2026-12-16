@@ -8,7 +8,7 @@ paths:
     get:
       operationId: Site_index
       summary: UI календаря
-      description: Статическая оболочка гостевой страницы; данные загружаются только через API.
+      description: Статическая оболочка гостевой страницы; данные загружаются только через API. Выставляет cookie csrftoken.
       parameters: []
       responses:
         '200':
@@ -27,7 +27,7 @@ paths:
     get:
       operationId: Bookings_list
       summary: Список записей
-      description: 'owner_id — int32; невалидное значение — 400, неизвестный owner даёт пустой список. Возвращает confirmed и cancelled, упорядочено по старту Slot. Сценарий владельца: предстоящие встречи — confirmed с slotStartAt ≥ now; фильтр выполняется на клиенте.'
+      description: 'Только для владельца: требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа и без данных Booking). owner_id — int32; невалидное значение — 400; owner_id, не равный 1 (id владельца сессии), — 403 JSON с Error; без owner_id возвращает записи владельца сессии. Возвращает confirmed и cancelled, упорядочено по старту Slot. Сценарий владельца: предстоящие встречи — confirmed с slotStartAt ≥ now; фильтр выполняется на клиенте.'
       parameters:
         - name: owner_id
           in: query
@@ -51,6 +51,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '401':
+          description: 401 — требуется аутентификация владельца (JSON, без HTML-редиректа).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '405':
           description: 405 — метод не поддерживается.
           content:
@@ -60,15 +72,15 @@ paths:
     post:
       operationId: Bookings_create
       summary: Создание бронирования
-      description: Старт — по сетке :00/:30 в рабочих часах 9:00–18:00 (Europe/Moscow; последний старт 17:30). Окно — календарными днями [today, today + 14] (Europe/Moscow), прошлое отклоняется. Наивный slotStartAt трактуется как Europe/Moscow. Тип встречи — либо event_type_id владельца, либо customEventType с обязательным owner_id; оба одновременно или ни одного — 400.
+      description: Старт — по сетке :00/:30 в рабочих часах 9:00–18:00 (Europe/Moscow; последний старт 17:30). Окно — календарными днями [today, today + 14] (Europe/Moscow), прошлое отклоняется. Наивный slotStartAt трактуется как Europe/Moscow. Тип встречи — либо event_type_id владельца, либо customEventType с обязательным owner_id; оба одновременно или ни одного — 400. Успешный ответ 201 содержит непрозрачный подписанный guestToken, привязанный к созданной Booking.
       parameters: []
       responses:
         '201':
-          description: 201 — запись создана.
+          description: 201 — запись создана; содержит guestToken.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Booking'
+                $ref: '#/components/schemas/BookingWithToken'
         '400':
           description: 400 — ошибка валидации запроса (параметры, сетка/слот/окно, email, поля EventType).
           content:
@@ -93,6 +105,39 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/BookingCreate'
+  /api/bookings/my/:
+    post:
+      operationId: Bookings_my
+      summary: Мои брони по гостевым токенам
+      description: 'Гостевой сценарий: возвращает только Booking, чьи предъявленные guestToken валидны и соответствуют существующим записям (confirmed и cancelled), без дублей, упорядоченно по старту Slot. Без токенов, с невалидными или чужими токенами — 200 и пустой список, без раскрытия чужих данных. Email идентификатором не является. guestToken в ответе не эхо-возвращается.'
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Booking'
+        '400':
+          description: 400 — ошибка валидации запроса (параметры, сетка/слот/окно, email, поля EventType).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: 405 — метод не поддерживается.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MyBookingsRequest'
   /api/bookings/{id}/cancel/:
     post:
       operationId: Bookings_cancel
@@ -167,7 +212,7 @@ paths:
     post:
       operationId: EventTypes_create
       summary: Создание типа встречи
-      description: 'Сценарий владельца: добавить тип встречи. owner_id должен существовать, title — непустая строка, description — строка или отсутствует, duration_minutes — только 30. Редактирование и удаление типов встреч в v1 не входят.'
+      description: 'Сценарий владельца: добавить тип встречи. Требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа) и валидный CSRF-токен (X-CSRFToken; без него — 403 JSON с Error, тип не создаётся). owner_id должен быть равен 1 (id единственного Owner); любой другой owner_id, включая несуществующий, — 403 JSON с Error. title — непустая строка, description — строка или отсутствует, duration_minutes — только 30; невалидное тело — 400. Редактирование и удаление типов встреч в v1 не входят.'
       parameters: []
       responses:
         '201':
@@ -178,6 +223,18 @@ paths:
                 $ref: '#/components/schemas/EventType'
         '400':
           description: 400 — ошибка валидации запроса (параметры, сетка/слот/окно, email, поля EventType).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 401 — требуется аутентификация владельца (JSON, без HTML-редиректа).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).
           content:
             application/json:
               schema:
@@ -267,7 +324,7 @@ paths:
     get:
       operationId: OwnerSite_owner
       summary: UI страницы владельца
-      description: Статическая оболочка страницы владельца; типы встреч и брони загружаются через API.
+      description: 'Оболочка страницы владельца; типы встреч и брони загружаются через API. Требует Django-сессию владельца: анонимный GET перенаправляется (302) на /owner/login/ и оболочку не получает. Выставляет cookie csrftoken.'
       parameters: []
       responses:
         '200':
@@ -276,6 +333,89 @@ paths:
             text/html:
               schema:
                 type: string
+        '302':
+          description: 302 — HTML-редирект.
+          headers:
+            location:
+              required: true
+              schema:
+                type: string
+        '405':
+          description: 405 — метод не поддерживается.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /owner/login/:
+    get:
+      operationId: OwnerLogin_loginForm
+      summary: Форма входа владельца
+      description: HTML-форма входа (username/password) с CSRF-токеном. Выставляет cookie csrftoken.
+      parameters: []
+      responses:
+        '200':
+          description: HTML-оболочка фронтенда; данные загружаются через API.
+          content:
+            text/html:
+              schema:
+                type: string
+        '405':
+          description: 405 — метод не поддерживается.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: OwnerLogin_login
+      summary: Вход владельца
+      description: 'Проверяет username/password из HTML-формы (application/x-www-form-urlencoded: username, password, csrfmiddlewaretoken). Корректные учётные данные создают Django-сессию владельца и перенаправляют (302) на /owner/; неверные — не создают сессию и показывают отказ в HTML-форме. Запрос без валидного CSRF-токена получает 403 и сессию не создаёт.'
+      parameters: []
+      responses:
+        '200':
+          description: HTML-оболочка фронтенда; данные загружаются через API.
+          content:
+            text/html:
+              schema:
+                type: string
+        '302':
+          description: 302 — HTML-редирект.
+          headers:
+            location:
+              required: true
+              schema:
+                type: string
+        '403':
+          description: 403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: 405 — метод не поддерживается.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /owner/logout/:
+    post:
+      operationId: OwnerLogout_logout
+      summary: Выход владельца
+      description: 'Завершает Django-сессию владельца и перенаправляет (302) на /owner/login/. Только POST с валидным CSRF-токеном: не-POST — 405, без валидного CSRF — 403; в обоих случаях сессия не завершается.'
+      parameters: []
+      responses:
+        '302':
+          description: 302 — HTML-редирект.
+          headers:
+            location:
+              required: true
+              schema:
+                type: string
+        '403':
+          description: 403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '405':
           description: 405 — метод не поддерживается.
           content:
@@ -350,6 +490,17 @@ components:
           type: string
           description: Email гостя.
       description: Тело создания записи. Нужно передать либо event_type_id, либо customEventType (для него обязателен owner_id).
+    BookingWithToken:
+      type: object
+      required:
+        - guestToken
+      properties:
+        guestToken:
+          type: string
+          description: Непрозрачный подписанный токен этой Booking; возвращается только в ответе 201, не раскрывается в списках, отмене и «Моих бронях».
+      allOf:
+        - $ref: '#/components/schemas/Booking'
+      description: 'Booking в ответе на создание (201): дополнительно содержит непрозрачный подписанный guestToken, привязанный к этой Booking (ADR-0010).'
     CustomEventType:
       type: object
       required:
@@ -412,6 +563,15 @@ components:
             - 30
           description: Только 30, другие длительности не поддерживаются.
       description: Тело создания типа встречи (сценарий владельца).
+    MyBookingsRequest:
+      type: object
+      properties:
+        guestTokens:
+          type: array
+          items:
+            type: string
+          description: Сохранённые гостевые токены. Отсутствие, пустой список, невалидные или чужие токены дают 200 и пустой список.
+      description: 'Тело операции «Мои брони»: предъявленные гостевые токены.'
     Owner:
       type: object
       required:
@@ -427,7 +587,7 @@ components:
         email:
           type: string
           description: Email владельца.
-      description: 'Владелец календаря (GLOSSARY: Owner).'
+      description: 'Владелец календаря (GLOSSARY: Owner). В v1 единственный Owner имеет id 1; владелец входит через Django-сессию (ADR-0009).'
     Slot:
       type: object
       required:
