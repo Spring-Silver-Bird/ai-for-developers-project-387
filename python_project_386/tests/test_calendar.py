@@ -987,6 +987,15 @@ def test_my_bookings_rejects_tampered_token(client):
     assert my_bookings(client, [forged]).json() == []
 
 
+def test_my_bookings_ignores_non_ascii_and_huge_ids(client):
+    # "²".isdigit() is True but int("²") raises; huge ASCII ids raise on 3.11+.
+    # Either way a malformed token must yield 200 [] rather than a 500.
+    for token in ("².nonce.signature", "9" * 5000 + ".nonce.signature"):
+        r = my_bookings(client, [token])
+        assert r.status_code == 200
+        assert r.json() == []
+
+
 def test_guest_token_invalid_after_store_reset(client):
     created = book(client).json()
     token = created["guestToken"]

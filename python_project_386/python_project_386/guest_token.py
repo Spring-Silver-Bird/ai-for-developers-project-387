@@ -34,9 +34,13 @@ def parse_guest_token(token) -> tuple[int, str] | None:
     if len(parts) != 3:
         return None
     raw_id, nonce, signature = parts
-    if not raw_id.isdigit() or not nonce:
+    # isdigit() is True for some Unicode digits that int() rejects, so require ASCII.
+    if not raw_id.isascii() or not raw_id.isdigit() or not nonce:
         return None
-    booking_id = int(raw_id)
+    try:
+        booking_id = int(raw_id)
+    except ValueError:
+        return None
     if not hmac.compare_digest(_signature(booking_id, nonce), signature):
         return None
     return booking_id, nonce
