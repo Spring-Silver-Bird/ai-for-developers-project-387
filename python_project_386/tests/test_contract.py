@@ -12,6 +12,7 @@ from contract_gen.models import (
     Booking,
     BookingCreate,
     BookingWithToken,
+    CancelBookingRequest,
     CustomEventType,
     Error,
     EventType,
@@ -20,6 +21,7 @@ from contract_gen.models import (
     Owner,
     Slot,
 )
+from django.test import Client
 from django.utils import timezone
 from python_project_386.calendar_store import MOSCOW_TZ, reset_store
 from python_project_386.owner_auth import ensure_owner_user
@@ -119,7 +121,12 @@ def test_booking_lifecycle_matches_generated_types(client):
     mine = [Booking.model_validate(b) for b in r.json()]
     assert [b.id for b in mine] == [booking.id]
 
-    r = client.post(f"/api/bookings/{booking.id}/cancel/")
+    cancel_request = CancelBookingRequest(guestToken=booking.guestToken)
+    r = client.post(
+        f"/api/bookings/{booking.id}/cancel/",
+        data=cancel_request.model_dump_json(exclude_none=True),
+        content_type="application/json",
+    )
     assert r.status_code == 200
     assert Booking.model_validate(r.json()).status.value == "cancelled"
 
@@ -191,6 +198,26 @@ def test_auth_errors_match_generated_error_type(client):
 def test_missing_booking_error_matches_generated_error_type(client):
     r = client.post("/api/bookings/999/cancel/")
     assert r.status_code == 404
+    Error.model_validate(r.json())
+
+
+def test_cancel_forbidden_matches_generated_error_type(client):
+    payload = {
+        "event_type_id": 1,
+        "slotStartAt": slot_iso(),
+        "guestName": "Гость",
+        "guestEmail": "guest@example.com",
+    }
+    created = client.post("/api/bookings/", data=json.dumps(payload), content_type="application/json").json()
+
+    r = client.post(f"/api/bookings/{created['id']}/cancel/")
+    assert r.status_code == 403
+    Error.model_validate(r.json())
+
+    csrf_client = Client(enforce_csrf_checks=True)
+    csrf_client.force_login(ensure_owner_user())
+    r = csrf_client.post(f"/api/bookings/{created['id']}/cancel/")
+    assert r.status_code == 403
     Error.model_validate(r.json())
 
 

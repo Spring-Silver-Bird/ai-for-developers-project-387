@@ -219,6 +219,18 @@ test("владелец создаёт тип, а гость на него зап
   await expect(upcoming).toContainText(guestEmail);
   await expect(upcoming).toContainText(title);
   await expect(upcoming).toContainText("подтверждена");
+
+  const ownerItem = upcoming.locator("li").filter({ hasText: guestEmail });
+  const [cancelled] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        pathnameOf(response.url()).includes("/cancel/") &&
+        response.request().method() === "POST",
+    ),
+    ownerItem.getByRole("button", { name: "отменить" }).click(),
+  ]);
+  expect(cancelled.status()).toBe(200);
+  await expect(ownerItem).toContainText("отменена");
 });
 
 test("гость видит и отменяет свою запись после перезагрузки", async ({ page }) => {
@@ -263,6 +275,11 @@ test("гость видит и отменяет свою запись после
   await expect(my).toContainText(guestEmail);
   await expect(my.getByRole("button", { name: "отменить" })).toBeVisible();
 
+  const stored = await page.evaluate(() =>
+    JSON.parse(window.localStorage.getItem("calendar.myBookings") ?? "[]"),
+  );
+  const bookingId = stored[0].id as number;
+
   const [cancelled] = await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -273,9 +290,12 @@ test("гость видит и отменяет свою запись после
   ]);
   expect(cancelled.status()).toBe(200);
   await expect(page.locator("#msg")).toContainText(/Запись №\d+ отменена/);
-  await expect(my.locator("li")).toHaveCount(1);
-  await expect(my).toContainText("Отменена:");
-  await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(0);
+  await expect(my.locator("li")).toHaveCount(0);
+  const remaining = await page.evaluate(() =>
+    window.localStorage.getItem("calendar.myBookings"),
+  );
+  expect(remaining).toBe("[]");
+  expect(remaining).not.toContain(String(bookingId));
 
   const freed = page.locator(".grid .slot").filter({ hasText: label });
   await expect(freed).toBeVisible();
@@ -352,6 +372,42 @@ test("другой гость не видит и не может отменит�
   await expect(my.locator("li")).toHaveCount(0);
   await expect(my).not.toContainText(secondEmail);
   await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(0);
+
+  // Гость B знает id брони A, но без токена A отмена запрещена.
+  const firstStored = await firstPage.evaluate(() =>
+    JSON.parse(window.localStorage.getItem("calendar.myBookings") ?? "[]"),
+  );
+  const firstBookingId = firstStored[0].id as number;
+  const attempt = await secondPage.evaluate(async (id) => {
+    const sdk = (
+      window as unknown as {
+        CalendarSDK: {
+          bookingsCancel: (options: {
+            path: { id: number };
+            body: { guestToken: string };
+          }) => Promise<{
+            response?: { status: number };
+            error?: { error: string };
+          }>;
+        };
+      }
+    ).CalendarSDK;
+    const result = await sdk.bookingsCancel({
+      path: { id },
+      body: { guestToken: "forged-token" },
+    });
+    return {
+      status: result.response ? result.response.status : 0,
+      message: result.error ? result.error.error : null,
+    };
+  }, firstBookingId);
+  expect(attempt.status).toBe(403);
+  expect(attempt.message).toBe("Можно отменять только свои записи");
+
+  await loginOwner(secondPage);
+  const ownerItem = secondPage.locator("#ownerBookings li").filter({ hasText: firstEmail });
+  await expect(ownerItem).toHaveCount(1);
+  await expect(ownerItem).toContainText("подтверждена");
 
   await firstGuest.close();
   await secondGuest.close();

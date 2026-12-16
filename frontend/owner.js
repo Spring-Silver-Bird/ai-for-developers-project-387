@@ -113,7 +113,26 @@
         "> — " +
         bookingTitle(booking) +
         " — " +
-        statusLabel(booking.status);
+        statusLabel(booking.status) +
+        " ";
+      if (booking.status === "confirmed") {
+        var cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.textContent = "отменить";
+        cancel.onclick = async function () {
+          var result = await api.bookingsCancel({
+            path: { id: booking.id },
+            headers: { "X-CSRFToken": csrfToken() },
+          });
+          if (result.error) {
+            setMessage(errorText(result, "Не удалось отменить запись"));
+            return;
+          }
+          await loadBookings();
+          setMessage("Запись №" + booking.id + " отменена");
+        };
+        item.appendChild(cancel);
+      }
       ownerBookingsList.appendChild(item);
     });
   }

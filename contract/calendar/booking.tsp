@@ -31,6 +31,12 @@ model MyBookingsRequest {
   guestTokens?: string[];
 }
 
+@doc("Тело отмены Booking: гостевой токен этой записи для авторизации без сессии владельца.")
+model CancelBookingRequest {
+  @doc("guestToken, выданный при создании этой Booking. Не нужен владельцу с Django-сессией своего owner_id. Невалидный или чужой токен отмену не авторизует.")
+  guestToken?: string;
+}
+
 @doc("Свой тип встречи гостя: сохраняется только в брони и не становится EventType владельца.")
 model CustomEventType {
   title: string;

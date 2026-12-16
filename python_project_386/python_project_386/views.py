@@ -23,8 +23,10 @@ from .calendar_store import (
     create_booking,
     create_event_type,
     find_bookings_by_tokens,
+    get_booking,
     get_event_type,
     get_owner,
+    is_valid_guest_token,
     issue_guest_token,
     list_bookings,
     list_event_types,
@@ -301,10 +303,39 @@ def api_bookings_my(request):
 @csrf_exempt
 @api_methods("POST")
 def api_booking_cancel(request, booking_id: str):
+    """Cancel only for the guest holding this Booking's token or its owner session."""
     try:
         bid = int(booking_id)
     except ValueError:
         return JsonResponse({"error": "not found"}, status=404)
+    booking = get_booking(bid)
+    if booking is None:
+        return JsonResponse({"error": "not found"}, status=404)
+    try:
+        raw = request.body.decode("utf-8")
+    except UnicodeDecodeError:
+        return JsonResponse({"error": "invalid JSON"}, status=400)
+    if raw.strip() and request.content_type == "application/json":
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError:
+            return JsonResponse({"error": "invalid JSON"}, status=400)
+    else:
+        payload = {}
+    if not isinstance(payload, dict):
+        return JsonResponse({"error": "invalid JSON body"}, status=400)
+    token = payload.get("guestToken")
+    if token is not None and not isinstance(token, str):
+        return JsonResponse({"error": "guestToken must be a string"}, status=400)
+    owner_session = _is_owner_request(request)
+    if owner_session:
+        csrf_error = _enforce_csrf(request)
+        if csrf_error is not None:
+            return csrf_error
+    owner_authorized = owner_session and booking["owner_id"] == OWNER_ID
+    token_authorized = token is not None and is_valid_guest_token(bid, token)
+    if not owner_authorized and not token_authorized:
+        return JsonResponse({"error": "Можно отменять только свои записи"}, status=403)
     booking, err, status = cancel_booking(bid, timezone.now().astimezone(MOSCOW_TZ))
     if err:
         return JsonResponse({"error": err}, status=status)

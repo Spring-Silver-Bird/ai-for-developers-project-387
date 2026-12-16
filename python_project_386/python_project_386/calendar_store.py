@@ -67,6 +67,15 @@ def find_bookings_by_tokens(tokens: list[str]) -> list[dict]:
     return sorted(found.values(), key=lambda b: b["slotStartAt"])
 
 
+def is_valid_guest_token(booking_id: int, token: str) -> bool:
+    """True when this signed token was issued for exactly this Booking (ADR-0010)."""
+    parsed = parse_guest_token(token)
+    if parsed is None:
+        return False
+    parsed_id, nonce = parsed
+    return parsed_id == booking_id and _guest_nonces.get(booking_id) == nonce
+
+
 def list_bookings(owner_id: int | None = None) -> list[dict]:
     items = list(_bookings.values())
     if owner_id is not None:

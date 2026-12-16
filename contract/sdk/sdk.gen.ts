@@ -63,9 +63,16 @@ export const bookingsMy = <ThrowOnError extends boolean = false>(options: Option
 /**
  * Отмена записи
  *
- * Идемпотентно: повторная отмена уже cancelled Booking — 200 с тем же статусом. Неизвестный id — 404. Отмена прошедшего (start ≤ now) confirmed Booking — 400.
+ * Отмена авторизуется совпадающим guestToken этой Booking или Django-сессией владельца её owner_id (owner_id=1). Неизвестный id — 404 с Error; существующая чужая Booking без совпадающего токена и без сессии владельца её owner_id — 403 JSON с Error «Можно отменять только свои записи» (факт существования записи раскрывается осознанно). Своя Booking — 200 со статусом cancelled, идемпотентно для уже cancelled; своя прошедшая Booking (start ≤ now) — 400, статус не меняется. Отмена по сессии владельца требует валидный X-CSRFToken: без него — 403 JSON с Error, Booking не меняется. Гостевая отмена по токену без сессии владельца CSRF-токен не требует.
  */
-export const bookingsCancel = <ThrowOnError extends boolean = false>(options: Options<BookingsCancelData, ThrowOnError>): RequestResult<BookingsCancelResponses, BookingsCancelErrors, ThrowOnError> => (options.client ?? client).post<BookingsCancelResponses, BookingsCancelErrors, ThrowOnError>({ url: '/api/bookings/{id}/cancel/', ...options });
+export const bookingsCancel = <ThrowOnError extends boolean = false>(options: Options<BookingsCancelData, ThrowOnError>): RequestResult<BookingsCancelResponses, BookingsCancelErrors, ThrowOnError> => (options.client ?? client).post<BookingsCancelResponses, BookingsCancelErrors, ThrowOnError>({
+    url: '/api/bookings/{id}/cancel/',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Список типов встреч владельца

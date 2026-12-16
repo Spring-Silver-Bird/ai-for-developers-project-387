@@ -60,6 +60,16 @@ export type BookingWithToken = Booking & {
 };
 
 /**
+ * Тело отмены Booking: гостевой токен этой записи для авторизации без сессии владельца.
+ */
+export type CancelBookingRequest = {
+    /**
+     * guestToken, выданный при создании этой Booking. Не нужен владельцу с Django-сессией своего owner_id. Невалидный или чужой токен отмену не авторизует.
+     */
+    guestToken?: string;
+};
+
+/**
  * Свой тип встречи гостя: сохраняется только в брони и не становится EventType владельца.
  */
 export type CustomEventType = {
@@ -264,7 +274,7 @@ export type BookingsMyResponses = {
 export type BookingsMyResponse = BookingsMyResponses[keyof BookingsMyResponses];
 
 export type BookingsCancelData = {
-    body?: never;
+    body?: CancelBookingRequest;
     path: {
         id: number;
     };
@@ -277,6 +287,10 @@ export type BookingsCancelErrors = {
      * 400 — ошибка валидации запроса (параметры, сетка/слот/окно, email, поля EventType).
      */
     400: Error;
+    /**
+     * 403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).
+     */
+    403: Error;
     /**
      * 404 — не найдено.
      */
