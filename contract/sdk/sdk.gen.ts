@@ -28,7 +28,7 @@ export const siteIndex = <ThrowOnError extends boolean = false>(options?: Option
 /**
  * Список записей
  *
- * Только для владельца: требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа и без данных Booking). owner_id — int32; невалидное значение — 400; owner_id, не равный 1 (id владельца сессии), — 403 JSON с Error; без owner_id возвращает записи владельца сессии. Возвращает confirmed и cancelled, упорядочено по старту Slot. Сценарий владельца: предстоящие встречи — confirmed с slotStartAt ≥ now; фильтр выполняется на клиенте.
+ * Только для владельца: требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа и без данных Booking). owner_id — int32; невалидное значение — 400; owner_id, не равный 1 (id владельца сессии), — 403 JSON с Error; без owner_id возвращает записи владельца сессии. Возвращает все записи владельца (confirmed и cancelled), упорядочено по старту Slot; страница владельца показывает их со статусами.
  */
 export const bookingsList = <ThrowOnError extends boolean = false>(options?: Options<BookingsListData, ThrowOnError>): RequestResult<BookingsListResponses, BookingsListErrors, ThrowOnError> => (options?.client ?? client).get<BookingsListResponses, BookingsListErrors, ThrowOnError>({ url: '/api/bookings/', ...options });
 

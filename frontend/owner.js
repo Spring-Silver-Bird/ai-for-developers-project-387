@@ -97,16 +97,12 @@
   }
 
   function renderOwnerBookings(items) {
-    var now = Date.now();
-    var upcoming = items.filter(function (booking) {
-      return booking.status === "confirmed" && new Date(booking.slotStartAt).getTime() >= now;
-    });
     ownerBookingsList.innerHTML = "";
-    if (!upcoming.length) {
-      ownerBookingsList.appendChild(emptyItem("Предстоящих встреч нет"));
+    if (!items.length) {
+      ownerBookingsList.appendChild(emptyItem("Записей пока нет"));
       return;
     }
-    upcoming.forEach(function (booking) {
+    items.forEach(function (booking) {
       var item = document.createElement("li");
       item.textContent =
         formatDateTime(booking.slotStartAt) +

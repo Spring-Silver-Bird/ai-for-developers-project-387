@@ -281,6 +281,12 @@ test("гость видит и отменяет свою запись после
   await expect(freed).toBeVisible();
   await expect(freed).toBeEnabled();
   await expect(freed).not.toHaveClass(/\btaken\b/);
+
+  // Владелец видит отменённую запись со статусом (спека #17).
+  await loginOwner(page);
+  const ownerItem = page.locator("#ownerBookings li").filter({ hasText: guestEmail });
+  await expect(ownerItem).toHaveCount(1);
+  await expect(ownerItem).toContainText("отменена");
 });
 
 test("другой гость не видит и не может отменить чужую запись", async ({ browser }) => {

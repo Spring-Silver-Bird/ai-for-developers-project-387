@@ -18,6 +18,13 @@ model HtmlRedirect {
   @header location: string;
 }
 
+@doc("403 — доступ запрещён на HTML-маршруте (например, CSRF-проверка формы).")
+model HtmlForbidden {
+  @statusCode statusCode: 403;
+  @header contentType: "text/html";
+  @body body: string;
+}
+
 @route("/")
 interface Site {
   @get
@@ -44,7 +51,7 @@ interface OwnerLogin {
   @post
   @summary("Вход владельца")
   @doc("Проверяет username/password из HTML-формы (application/x-www-form-urlencoded: username, password, csrfmiddlewaretoken). Корректные учётные данные создают Django-сессию владельца и перенаправляют (302) на /owner/; неверные — не создают сессию и показывают отказ в HTML-форме. Запрос без валидного CSRF-токена получает 403 и сессию не создаёт.")
-  login(): HtmlRedirect | HtmlPage | Forbidden | MethodNotAllowed;
+  login(): HtmlRedirect | HtmlPage | HtmlForbidden | MethodNotAllowed;
 }
 
 @route("/owner/logout/")
@@ -52,7 +59,7 @@ interface OwnerLogout {
   @post
   @summary("Выход владельца")
   @doc("Завершает Django-сессию владельца и перенаправляет (302) на /owner/login/. Только POST с валидным CSRF-токеном: не-POST — 405, без валидного CSRF — 403; в обоих случаях сессия не завершается.")
-  logout(): HtmlRedirect | Forbidden | MethodNotAllowed;
+  logout(): HtmlRedirect | HtmlForbidden | MethodNotAllowed;
 }
 
 @route("/api/owners/")
@@ -92,7 +99,7 @@ interface Slots {
 interface Bookings {
   @get
   @summary("Список записей")
-  @doc("Только для владельца: требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа и без данных Booking). owner_id — int32; невалидное значение — 400; owner_id, не равный 1 (id владельца сессии), — 403 JSON с Error; без owner_id возвращает записи владельца сессии. Возвращает confirmed и cancelled, упорядочено по старту Slot. Сценарий владельца: предстоящие встречи — confirmed с slotStartAt ≥ now; фильтр выполняется на клиенте.")
+  @doc("Только для владельца: требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа и без данных Booking). owner_id — int32; невалидное значение — 400; owner_id, не равный 1 (id владельца сессии), — 403 JSON с Error; без owner_id возвращает записи владельца сессии. Возвращает все записи владельца (confirmed и cancelled), упорядочено по старту Slot; страница владельца показывает их со статусами.")
   list(@query owner_id?: int32): Booking[] | BadRequest | Unauthorized | Forbidden | MethodNotAllowed;
 
   @post

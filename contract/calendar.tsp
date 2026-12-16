@@ -9,7 +9,7 @@
 //   contract/calendar/owner.tsp       — сущность Owner
 //   contract/calendar/event-type.tsp  — сущность EventType
 //   contract/calendar/slot.tsp        — сущность Slot
-//   contract/calendar/booking.tsp     — сущность Booking (+ тело создания, guestToken)
+//   contract/calendar/booking.tsp     — сущность Booking (+ тело создания; guestToken в BookingWithToken)
 //   contract/calendar/errors.tsp      — ошибки и общие типы ответов
 //   contract/calendar/operations.tsp  — операции/эндпоинты
 //
@@ -38,9 +38,8 @@ using Versioning;
 // POST /owner/logout/ (выход с CSRF), GET /owner/ (UI, login_required),
 // GET /api/owners/, GET /api/event-types/?owner_id,
 // POST /api/event-types/ (создать тип; только владелец + CSRF),
-// GET /api/bookings/?owner_id (только владелец).
+// GET /api/bookings/?owner_id (только владелец; все записи confirmed и cancelled).
 // Единственный Owner — id 1; владелец в API определяется сессией (ADR-0009).
-// Для предстоящих встреч клиент берёт confirmed с slotStartAt ≥ now.
 // Данные брони: guestName/guestEmail, slotStartAt, event_type_id → EventType.title.
 // HTML-оболочки только отдают фронтенд; данные и действия — через API.
 

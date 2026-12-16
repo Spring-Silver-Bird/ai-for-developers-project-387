@@ -483,9 +483,9 @@ export type OwnerLoginLoginData = {
 
 export type OwnerLoginLoginErrors = {
     /**
-     * 403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).
+     * 403 — доступ запрещён на HTML-маршруте (например, CSRF-проверка формы).
      */
-    403: Error;
+    403: string;
     /**
      * 405 — метод не поддерживается.
      */
@@ -512,9 +512,9 @@ export type OwnerLogoutLogoutData = {
 
 export type OwnerLogoutLogoutErrors = {
     /**
-     * 403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).
+     * 403 — доступ запрещён на HTML-маршруте (например, CSRF-проверка формы).
      */
-    403: Error;
+    403: string;
     /**
      * 405 — метод не поддерживается.
      */

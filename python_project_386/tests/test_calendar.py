@@ -266,7 +266,7 @@ def test_frontend_owner_scenario_fields():
         "eventTypeTitle(booking.event_type_id)",
         "statusLabel(booking.status)",
         "подтверждена",
-        "Предстоящих встреч нет",
+        "Записей пока нет",
     ):
         assert fragment in script, fragment
 

@@ -27,7 +27,7 @@ paths:
     get:
       operationId: Bookings_list
       summary: Список записей
-      description: 'Только для владельца: требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа и без данных Booking). owner_id — int32; невалидное значение — 400; owner_id, не равный 1 (id владельца сессии), — 403 JSON с Error; без owner_id возвращает записи владельца сессии. Возвращает confirmed и cancelled, упорядочено по старту Slot. Сценарий владельца: предстоящие встречи — confirmed с slotStartAt ≥ now; фильтр выполняется на клиенте.'
+      description: 'Только для владельца: требуется Django-сессия владельца (анонимно — 401 JSON с Error, без HTML-редиректа и без данных Booking). owner_id — int32; невалидное значение — 400; owner_id, не равный 1 (id владельца сессии), — 403 JSON с Error; без owner_id возвращает записи владельца сессии. Возвращает все записи владельца (confirmed и cancelled), упорядочено по старту Slot; страница владельца показывает их со статусами.'
       parameters:
         - name: owner_id
           in: query
@@ -385,11 +385,11 @@ paths:
               schema:
                 type: string
         '403':
-          description: 403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).
+          description: 403 — доступ запрещён на HTML-маршруте (например, CSRF-проверка формы).
           content:
-            application/json:
+            text/html:
               schema:
-                $ref: '#/components/schemas/Error'
+                type: string
         '405':
           description: 405 — метод не поддерживается.
           content:
@@ -411,11 +411,11 @@ paths:
               schema:
                 type: string
         '403':
-          description: 403 — доступ запрещён (чужой owner_id или невалидный CSRF-токен).
+          description: 403 — доступ запрещён на HTML-маршруте (например, CSRF-проверка формы).
           content:
-            application/json:
+            text/html:
               schema:
-                $ref: '#/components/schemas/Error'
+                type: string
         '405':
           description: 405 — метод не поддерживается.
           content:
