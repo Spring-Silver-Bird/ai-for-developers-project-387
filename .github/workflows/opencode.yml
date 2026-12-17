@@ -1,5 +1,7 @@
 name: opencode
 
+run-name: opencode ${{ github.event.issue.number || github.event.pull_request.number }}
+
 on:
   issue_comment:
     types: [created]
@@ -21,20 +23,97 @@ jobs:
       (contains(github.event.comment.body, '/oc') ||
        contains(github.event.comment.body, '/opencode'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       id-token: write
       contents: read
-      pull-requests: read
-      issues: read
+      pull-requests: write
+      issues: write
+      actions: read
     steps:
+      - name: Check run limit
+        id: limit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          MAX_MODEL_RUNS: "3"
+        run: |
+          set -euo pipefail
+          runs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/opencode.yml/runs?per_page=100" \
+            --jq '.workflow_runs[] | [.id, .display_title, (.conclusion // "")] | @tsv')"
+          prior="$(printf '%s\n' "$runs" | awk -F'\t' -v title="opencode $ISSUE_NUMBER" -v current="$CURRENT_RUN_ID" \
+            '$2 == title && $1 != current && $3 != "skipped" { n++ } END { print n + 0 }')"
+          echo "Prior agent runs for #$ISSUE_NUMBER: $prior / $MAX_MODEL_RUNS"
+          if [ "$prior" -ge "$MAX_MODEL_RUNS" ]; then
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report limit exhausted
+        if: steps.limit.outputs.allowed == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          MAX_MODEL_RUNS: "3"
+          PR_EVENT: ${{ github.event.issue.pull_request != null || github.event_name == 'pull_request_review_comment' }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PR_HEAD_SHA:-}" ]; then
+            last_sha="$PR_HEAD_SHA"
+          elif [ "$PR_EVENT" = "true" ]; then
+            last_sha="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$ISSUE_NUMBER" --jq .head.sha)"
+          else
+            last_sha="$GITHUB_SHA"
+          fi
+          body="$(cat <<EOF
+          **opencode: limit_exhausted**
+
+          Лимит запусков агента для этого issue/PR исчерпан: $MAX_MODEL_RUNS. Модель не вызывалась.
+
+          Последний SHA: \`$last_sha\`
+          Лог: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          EOF
+          )"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/comments" -f body="$body"
+
       - name: Checkout repository
+        if: steps.limit.outputs.allowed == 'true'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Set up Python
+        if: steps.limit.outputs.allowed == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        if: steps.limit.outputs.allowed == 'true'
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Node
+        if: steps.limit.outputs.allowed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        if: steps.limit.outputs.allowed == 'true'
+        run: |
+          set -euo pipefail
+          uv sync --locked
+          uv run python python_project_386/manage.py migrate --noinput
+          cd e2e
+          npm ci
+          npx playwright install --with-deps chromium
+
       - name: Install OpenCode
+        if: steps.limit.outputs.allowed == 'true'
         env:
           VERSION: 1.19.6
         run: |
@@ -42,9 +121,70 @@ jobs:
           echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
 
       - name: Run OpenCode
+        id: agent
+        if: steps.limit.outputs.allowed == 'true'
+        continue-on-error: true
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          AGENT_GITHUB_TOKEN: ${{ secrets.AGENT_GITHUB_TOKEN }}
           MODEL: opencode/deepseek-v4.1-flash-free
           MENTIONS: /opencode,/oc
           SHARE: "false"
-        run: opencode github run
+        run: |
+          set +e
+          timeout -k 10s 1500s opencode github run --token "$AGENT_GITHUB_TOKEN"
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            reason="success"
+          elif [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
+            reason="timeout"
+          else
+            reason="agent_failed"
+          fi
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+
+      - name: Report agent failure
+        if: always() && !cancelled()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          ALLOWED: ${{ steps.limit.outputs.allowed }}
+          AGENT_OUTCOME: ${{ steps.agent.outcome }}
+          AGENT_REASON: ${{ steps.agent.outputs.reason }}
+          PR_EVENT: ${{ github.event.issue.pull_request != null || github.event_name == 'pull_request_review_comment' }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "${ALLOWED:-}" = "false" ]; then
+            exit 0
+          fi
+          if [ "${ALLOWED:-}" = "true" ] && [ "${AGENT_OUTCOME:-}" = "success" ]; then
+            exit 0
+          fi
+          if [ "${ALLOWED:-}" = "true" ] && [ -n "${AGENT_REASON:-}" ] && [ "$AGENT_REASON" != "success" ]; then
+            reason="$AGENT_REASON"
+          else
+            reason="infra"
+          fi
+          if [ -n "${PR_HEAD_SHA:-}" ]; then
+            last_sha="$PR_HEAD_SHA"
+          elif [ "$PR_EVENT" = "true" ]; then
+            last_sha="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$ISSUE_NUMBER" --jq .head.sha)"
+          else
+            last_sha="$GITHUB_SHA"
+          fi
+          body="$(cat <<EOF
+          **opencode: $reason**
+
+          Запуск агента завершился с причиной \`$reason\`. Модель не меняла файлы после этой ошибки; проверь лог.
+
+          Последний SHA: \`$last_sha\`
+          Лог: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          EOF
+          )"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/comments" -f body="$body"
