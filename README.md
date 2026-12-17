@@ -119,7 +119,7 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
   - Результат: комментарий с ревью в PR.
   - Установка CLI: `curl -fsSL https://opencode.ai/install | bash`; запуск — `opencode run` с `--model opencode/deepseek-v4.1-flash-free` и `--agent plan`.
-  - Лимиты: `timeout-minutes: 15`; `concurrency` — `opencode-review-<PR>`, `cancel-in-progress: true` (новый запуск отменяет предыдущий).
+  - Лимиты: `timeout-minutes: 20` и внутренний `timeout 840s`; `concurrency` — `opencode-review-<PR>`, `cancel-in-progress: true` (новый запуск отменяет предыдущий).
   - Права: `contents`/`issues`/`actions`/`checks`/`statuses` — read, `pull-requests: write` (публикация комментария); `id-token: write` не нужен.
 - `.github/workflows/triage.yml` — автотриаж входящих issue через OpenCode CLI.
   - Событие: `issues`, только `types: [opened]`.
@@ -137,7 +137,7 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - Есть таймаут; `concurrency` — по номеру issue; права `issues: write`, токен — `GH_TOKEN` из `secrets.GITHUB_TOKEN`.
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
 
-`id-token: write` есть только у `opencode.yml` — он нужен для OIDC-обмена на токен установки GitHub App; `GITHUB_TOKEN` там используется только для подсчёта лимита и служебных комментариев (`contents: read`, `actions: read`, `issues: write`, `pull-requests: write`) и в модель не передаётся. У `review.yml` OIDC-обмена нет, зато есть `pull-requests: write` для публикации ревью. В `opencode.yml` и `review.yml` `checkout` идёт с `persist-credentials: false`; у `review.yml` `timeout-minutes: 15`, у `opencode.yml` — `30`.
+`id-token: write` есть только у `opencode.yml` — он нужен для OIDC-обмена на токен установки GitHub App; `GITHUB_TOKEN` там используется только для подсчёта лимита и служебных комментариев (`contents: read`, `actions: read`, `issues: write`, `pull-requests: write`) и в модель не передаётся. У `review.yml` OIDC-обмена нет, зато есть `pull-requests: write` для публикации ревью. В `opencode.yml` и `review.yml` `checkout` идёт с `persist-credentials: false`; у `review.yml` `timeout-minutes: 20` (внутренний `timeout 840s`), у `opencode.yml` — `30` (внутренний `timeout 1500s`).
 
 Issues — входная точка задач. Агент готовит PR, отдельный агент проводит ревью, решение о мерже остаётся за человеком.
 
