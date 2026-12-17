@@ -677,6 +677,16 @@ test("гость видит отменённую владельцем запис
   await expect(my).toContainText(guestName);
   await expect(my).toContainText(guestEmail);
   await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(0);
+
+  // После перезагрузки страницы отменённая запись остаётся отменённой.
+  const reloaded = waitMyBookings(page);
+  await page.reload();
+  await reloaded;
+  await expect(my.locator("li")).toHaveCount(1);
+  await expect(my).toContainText("Отменена: " + expected);
+  await expect(my).toContainText(guestName);
+  await expect(my).toContainText(guestEmail);
+  await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(0);
 });
 
 test("невалидный guest token в localStorage оставляет мои записи пустыми", async ({ page }) => {
