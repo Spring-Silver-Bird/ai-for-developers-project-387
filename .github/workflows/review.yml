@@ -28,10 +28,15 @@ jobs:
       - name: Install OpenCode
         env:
           VERSION: 1.19.6
+          SHA256: 47734e08968b30cc22a0bffb6d9feeed76ad4aa743213a12122040392d09a057
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.opencode/bin"
-          curl -fsSL "https://github.com/anomalyco/opencode/releases/download/v${VERSION}/opencode-linux-x64.tar.gz" | tar -xz -C "$HOME/.opencode/bin"
+          archive="$(mktemp)"
+          curl -fsSL "https://github.com/anomalyco/opencode/releases/download/v${VERSION}/opencode-linux-x64.tar.gz" -o "$archive"
+          echo "${SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "$archive" -C "$HOME/.opencode/bin"
+          rm -f "$archive"
           chmod +x "$HOME/.opencode/bin/opencode"
           echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
       - name: Review with OpenCode CLI
