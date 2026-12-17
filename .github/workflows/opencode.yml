@@ -85,6 +85,17 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Configure git identity and push credentials
+        if: steps.limit.outputs.allowed == 'true'
+        env:
+          AGENT_GITHUB_TOKEN: ${{ secrets.AGENT_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config --global user.name "Spring-Silver-Bird"
+          git config --global user.email "47599184+Spring-Silver-Bird@users.noreply.github.com"
+          auth="$(printf 'x-access-token:%s' "$AGENT_GITHUB_TOKEN" | base64 -w0)"
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
+
       - name: Set up Python
         if: steps.limit.outputs.allowed == 'true'
         uses: actions/setup-python@v5
