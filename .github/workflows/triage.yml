@@ -42,7 +42,10 @@ jobs:
         env:
           VERSION: 1.19.6
         run: |
-          curl -fsSL https://opencode.ai/install | bash
+          set -euo pipefail
+          mkdir -p "$HOME/.opencode/bin"
+          curl -fsSL "https://github.com/anomalyco/opencode/releases/download/v${VERSION}/opencode-linux-x64.tar.gz" | tar -xz -C "$HOME/.opencode/bin"
+          chmod +x "$HOME/.opencode/bin/opencode"
           echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
 
       - name: Triage issue

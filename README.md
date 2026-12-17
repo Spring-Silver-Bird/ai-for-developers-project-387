@@ -107,7 +107,7 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - Запуск разрешён только `OWNER`/`MEMBER`/`COLLABORATOR`; команды ботов игнорируются, поэтому недоверенные пользователи и форки не получают секреты.
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
   - Результат: ответ в issue/PR и прогон в Actions; ветка и PR создаются от владельца через `AGENT_GITHUB_TOKEN` (fine-grained PAT): `opencode github run` получает его в `GITHUB_TOKEN` и `USE_GITHUB_TOKEN: "true"` (флаг `--token` у CLI включает mock-режим и требует `--event`, поэтому не используется). Перед запуском агента шаги `Configure git identity` (после checkout) и `Configure git push credentials` (непосредственно перед `Run OpenCode`) задают `user.name`/`user.email` владельца и `http.https://github.com/.extraheader` с PAT — в режиме `USE_GITHUB_TOKEN` CLI не настраивает git сам, без этого падают commit/push; PAT попадает в `.git/config` только после установки зависимостей и CLI. `RELEASE_PLEASE_TOKEN` агенту не передаётся.
-  - Установка CLI: `VERSION: 1.19.6`, затем `curl -fsSL https://opencode.ai/install | bash`; запуск — `opencode github run` с `MODEL`, `MENTIONS: /opencode,/oc` и `SHARE: "false"`.
+  - Установка CLI: из GitHub release `v1.19.6` (`https://github.com/anomalyco/opencode/releases/download/v${VERSION}/opencode-linux-x64.tar.gz` в `~/.opencode/bin`); установщик `opencode.ai/install` не пиннится и уже перешёл на несовместимый OpenCode 2.x без команды `github`. Запуск — `opencode github run` с `MODEL`, `MENTIONS: /opencode,/oc` и `SHARE: "false"`.
   - Окружение: Python 3.12, `uv`, Node 22; перед запуском агента ставятся зависимости, применяются миграции и ставится Chromium (`npm ci`, `npx playwright install --with-deps chromium`), чтобы субагенты могли гонять `make test` и `make e2e`.
   - Лимит запусков: перед вызовом модели шаг `Check run limit` считает по Actions API (`actions: read`) прошлые не-skipped запуски `opencode.yml` с тем же `run-name: opencode <issue|PR>` (текущий запуск исключается). После 3 запусков модели не вызывается: в issue/PR публикуется комментарий `limit_exhausted` с последним SHA и ссылкой на лог. Ошибки запуска маркируются комментарием с причиной `timeout` (внутренний таймаут 25 минут), `agent_failed` или `infra`.
   - Таймауты и параллельность: `timeout-minutes: 30` и внутренний `timeout 1500s`; `concurrency` — `opencode-<repo>-<issue|PR>`, `cancel-in-progress: false` (новый запуск не отменяет предыдущий).
@@ -118,7 +118,7 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - Запускается только для PR из этого же репозитория от владельца или `opencode-agent[bot]`.
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
   - Результат: комментарий с ревью в PR.
-  - Установка CLI: `curl -fsSL https://opencode.ai/install | bash`; запуск — `opencode run` с `--model opencode/deepseek-v4.1-flash-free` и `--agent plan`.
+  - Установка CLI: из GitHub release `v1.19.6` (тот же архив `opencode-linux-x64.tar.gz`); запуск — `opencode run` с `--model opencode/deepseek-v4.1-flash-free` и `--agent plan`.
   - Лимиты: `timeout-minutes: 20` и внутренний `timeout 840s`; `concurrency` — `opencode-review-<PR>`, `cancel-in-progress: true` (новый запуск отменяет предыдущий).
   - Права: `contents`/`issues`/`actions`/`checks`/`statuses` — read, `pull-requests: write` (публикация комментария); `id-token: write` не нужен.
 - `.github/workflows/triage.yml` — автотриаж входящих issue через OpenCode CLI.
