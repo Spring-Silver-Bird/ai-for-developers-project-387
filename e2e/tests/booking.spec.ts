@@ -21,6 +21,62 @@ function moscowDate(offsetDays: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+// Expected "Мои записи"/owner label: the Slot date (a Moscow calendar day,
+// YYYY-MM-DD as chosen in #date) plus the slot's "HH:MM" label rendered as
+// "ДД.ММ.ГГГГ, ЧЧ:ММ" (spec #26). Independent of the current date.
+function expectedDateTime(date: string, timeLabel: string): string {
+  const [year, month, day] = date.split("-");
+  return `${day}.${month}.${year}, ${timeLabel}`;
+}
+
+const SLOT_TIME_ONLY = /^\d{2}:\d{2}$/;
+
+async function expectSlotLabelsShowOnlyTime(page: Page): Promise<void> {
+  const labels = await page.locator(".grid .slot").allTextContents();
+  expect(labels.length).toBeGreaterThan(0);
+  for (const label of labels) {
+    expect(label.trim()).toMatch(SLOT_TIME_ONLY);
+  }
+}
+
+type CreateBookingResult = {
+  status: number;
+  message: string | null;
+  id: number | null;
+};
+
+async function createBookingViaSdk(
+  page: Page,
+  body: {
+    slotStartAt: string;
+    guestName: string;
+    guestEmail: string;
+    event_type_id?: number;
+    owner_id?: number;
+    customEventType?: { title: string; description?: string };
+  },
+): Promise<CreateBookingResult> {
+  return page.evaluate(async (payload) => {
+    const sdk = (
+      window as unknown as {
+        CalendarSDK: {
+          bookingsCreate: (options: { body: unknown }) => Promise<{
+            response?: { status: number };
+            error?: { error: string };
+            data?: { id: number };
+          }>;
+        };
+      }
+    ).CalendarSDK;
+    const result = await sdk.bookingsCreate({ body: payload });
+    return {
+      status: result.response ? result.response.status : 0,
+      message: result.error ? result.error.error : null,
+      id: result.data ? result.data.id : null,
+    };
+  }, body);
+}
+
 async function loginOwner(page: Page): Promise<void> {
   await page.goto("/owner/login/");
   await expect(page.getByRole("button", { name: "Войти" })).toBeVisible();
@@ -106,11 +162,17 @@ test("гость бронирует слот и видит подтвержде�
     email: "guest-one@example.com",
   });
 
+  const expected = expectedDateTime(date, label);
   const msg = page.locator("#msg");
   await expect(msg).toContainText(/Готово! Запись №\d+ создана/);
   await expect(msg).toHaveClass(/flash-success/);
-  await expect(page.locator("#my")).toContainText("guest-one@example.com");
+  const my = page.locator("#my");
+  await expect(my).toContainText("guest-one@example.com");
+  // Spec #26: "Мои записи" shows the date and time, not only the time.
+  await expect(my).toContainText(expected);
 
+  // Slot buttons keep showing only "HH:MM"; the taken one is disabled.
+  await expectSlotLabelsShowOnlyTime(page);
   const taken = page.locator(".grid .slot.taken").filter({ hasText: label });
   await expect(taken).toBeVisible();
   await expect(taken).toBeDisabled();
@@ -178,17 +240,21 @@ test("гость бронирует свой тип встречи", async ({ pa
 
   const slot = page.locator(".slot:not(.taken)").first();
   await expect(slot).toBeVisible();
+  const label = ((await slot.textContent()) ?? "").trim();
   await slot.click();
   await page.getByPlaceholder("Ваше имя").fill("Гость Свой");
   await page.getByPlaceholder("Email").fill("guest-custom@example.com");
   await page.getByRole("button", { name: "Забронировать" }).click();
 
   await expect(page.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+  const expected = expectedDateTime(date, label);
+  await expect(page.locator("#my")).toContainText(expected);
 
   await loginOwner(page);
   const upcoming = page.locator("#ownerBookings");
   await expect(upcoming).toContainText(title);
   await expect(upcoming).toContainText("Свой формат");
+  await expect(upcoming).toContainText(expected);
   await expect(page.locator("#ownerTypes")).not.toContainText(title);
 });
 
@@ -205,19 +271,22 @@ test("владелец создаёт тип, а гость на него зап
   await expect(page.locator("#msg")).toContainText(/Тип встречи №\d+ создан/);
   await expect(page.locator("#ownerTypes")).toContainText(title);
 
-  await bookFirstAvailableSlot(page, {
+  const label = await bookFirstAvailableSlot(page, {
     date,
     typeLabel: `${title} (30 мин)`,
     name: "Гость Владельца",
     email: guestEmail,
   });
   await expect(page.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+  const expected = expectedDateTime(date, label);
+  await expect(page.locator("#my")).toContainText(expected);
 
   await page.goto("/owner/");
   const upcoming = page.locator("#ownerBookings");
   await expect(upcoming).toContainText("Гость Владельца");
   await expect(upcoming).toContainText(guestEmail);
   await expect(upcoming).toContainText(title);
+  await expect(upcoming).toContainText(expected);
   await expect(upcoming).toContainText("подтверждена");
 
   const ownerItem = upcoming.locator("li").filter({ hasText: guestEmail });
@@ -245,9 +314,11 @@ test("гость видит и отменяет свою запись после
   });
   await expect(page.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
 
+  const expected = expectedDateTime(date, label);
   const my = page.locator("#my");
   await expect(my.locator("li")).toHaveCount(1);
   await expect(my).toContainText(label);
+  await expect(my).toContainText(expected);
   await expect(my).toContainText(guestName);
   await expect(my).toContainText(guestEmail);
   await expect(my.getByRole("button", { name: "отменить" })).toBeVisible();
@@ -271,6 +342,7 @@ test("гость видит и отменяет свою запись после
 
   await expect(my.locator("li")).toHaveCount(1);
   await expect(my).toContainText(label);
+  await expect(my).toContainText(expected);
   await expect(my).toContainText(guestName);
   await expect(my).toContainText(guestEmail);
   await expect(my.getByRole("button", { name: "отменить" })).toBeVisible();
@@ -335,6 +407,7 @@ test("другой гость не видит и не может отменит�
   });
   expect(firstLabel).toBe(label);
   await expect(firstPage.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+  const firstExpected = expectedDateTime(date, firstLabel);
 
   const [refreshed] = await Promise.all([
     secondPage.waitForResponse(
@@ -355,6 +428,7 @@ test("другой гость не видит и не может отменит�
   await expect(my).not.toContainText(firstName);
   await expect(my).not.toContainText(firstEmail);
   await expect(my).not.toContainText(label);
+  await expect(my).not.toContainText(firstExpected);
   await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(0);
 
   await secondPage.getByPlaceholder("Ваше имя").fill(secondName);
@@ -371,6 +445,7 @@ test("другой гость не видит и не может отменит�
   await expect(secondPage.locator("#msg")).toContainText("слот уже занят");
   await expect(my.locator("li")).toHaveCount(0);
   await expect(my).not.toContainText(secondEmail);
+  await expect(my).not.toContainText(firstExpected);
   await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(0);
 
   // Гость B знает id брони A, но без токена A отмена запрещена.
@@ -456,6 +531,8 @@ test("гость A видит свою запись после перезагр�
   });
   await expect(firstPage.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
   await expect(firstPage.locator("#my")).toContainText(firstEmail);
+  const expected = expectedDateTime(date, label);
+  await expect(firstPage.locator("#my")).toContainText(expected);
 
   const stored = await firstPage.evaluate(() =>
     window.localStorage.getItem("calendar.myBookings"),
@@ -466,6 +543,7 @@ test("гость A видит свою запись после перезагр�
   await firstPage.reload();
   await reloaded;
   await expect(firstPage.locator("#my")).toContainText(label);
+  await expect(firstPage.locator("#my")).toContainText(expected);
   await expect(firstPage.locator("#my")).toContainText(firstName);
   await expect(firstPage.locator("#my")).toContainText(firstEmail);
 
@@ -475,6 +553,7 @@ test("гость A видит свою запись после перезагр�
   await expect(my).not.toContainText(firstName);
   await expect(my).not.toContainText(firstEmail);
   await expect(my).not.toContainText(label);
+  await expect(my).not.toContainText(expected);
   await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(0);
 
   await firstGuest.close();
@@ -516,7 +595,177 @@ test("владелец видит записи разных гостей ряд�
   await expect(ownerBookings).toContainText(firstEmail);
   await expect(ownerBookings).toContainText(secondName);
   await expect(ownerBookings).toContainText(secondEmail);
+  // Owner page renders the same "ДД.ММ.ГГГГ, ЧЧ:ММ" format as "Мои записи".
+  await expect(ownerBookings).toContainText(expectedDateTime(date, firstLabel));
+  await expect(ownerBookings).toContainText(expectedDateTime(date, secondLabel));
 
   await firstGuest.close();
   await secondGuest.close();
+});
+
+test("гость видит в моих записях две записи на разные даты с датой и временем", async ({
+  page,
+}) => {
+  const firstDate = moscowDate(9);
+  const secondDate = moscowDate(10);
+  const guestName = "Гость Две Даты";
+  const guestEmail = "guest-two-dates@example.com";
+
+  const firstLabel = await bookFirstAvailableSlot(page, {
+    date: firstDate,
+    name: guestName,
+    email: guestEmail,
+  });
+  await expect(page.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+
+  const secondLabel = await bookFirstAvailableSlot(page, {
+    date: secondDate,
+    name: guestName,
+    email: guestEmail,
+  });
+  await expect(page.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+
+  const firstExpected = expectedDateTime(firstDate, firstLabel);
+  const secondExpected = expectedDateTime(secondDate, secondLabel);
+  expect(firstExpected).not.toBe(secondExpected);
+
+  const my = page.locator("#my");
+  await expect(my.locator("li")).toHaveCount(2);
+  await expect(my).toContainText(firstExpected);
+  await expect(my).toContainText(secondExpected);
+  await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(2);
+});
+
+test("гость видит отменённую владельцем запись с датой и временем", async ({ page }) => {
+  const date = moscowDate(12);
+  const guestName = "Гость Отменённый";
+  const guestEmail = "guest-cancelled@example.com";
+
+  const label = await bookFirstAvailableSlot(page, {
+    date,
+    name: guestName,
+    email: guestEmail,
+  });
+  const expected = expectedDateTime(date, label);
+  await expect(page.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+  const my = page.locator("#my");
+  await expect(my.locator("li")).toHaveCount(1);
+  await expect(my).toContainText(expected);
+
+  // Владелец отменяет запись гостя.
+  await loginOwner(page);
+  const ownerItem = page.locator("#ownerBookings li").filter({ hasText: guestEmail });
+  await expect(ownerItem).toHaveCount(1);
+  await expect(ownerItem).toContainText(expected);
+  const [cancelled] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        pathnameOf(response.url()).includes("/cancel/") &&
+        response.request().method() === "POST",
+    ),
+    ownerItem.getByRole("button", { name: "отменить" }).click(),
+  ]);
+  expect(cancelled.status()).toBe(200);
+  await expect(ownerItem).toContainText("отменена");
+
+  // Гость возвращается на главную: токен ещё в localStorage, запись отменена.
+  const initBookings = waitMyBookings(page);
+  await page.goto("/");
+  await initBookings;
+  await expect(my.locator("li")).toHaveCount(1);
+  await expect(my).toContainText("Отменена: " + expected);
+  await expect(my).toContainText(guestName);
+  await expect(my).toContainText(guestEmail);
+  await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(0);
+});
+
+test("невалидный guest token в localStorage оставляет мои записи пустыми", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".grid .slot")).toHaveCount(18);
+
+  await page.evaluate(() => {
+    window.localStorage.setItem(
+      "calendar.myBookings",
+      JSON.stringify([
+        { id: 999999, guestToken: "forged-token" },
+        { id: 999998, guestToken: "not-a-signed-token" },
+      ]),
+    );
+  });
+
+  const reloaded = waitMyBookings(page);
+  await page.reload();
+  const response = await reloaded;
+  expect(response.status()).toBe(200);
+
+  const my = page.locator("#my");
+  await expect(my.locator("li")).toHaveCount(0);
+  await expect(my.getByRole("button", { name: "отменить" })).toHaveCount(0);
+});
+
+test("неуспешное бронирование возвращает ошибку и не попадает в мои записи", async ({
+  page,
+}) => {
+  const date = moscowDate(11);
+  const guestName = "Гость Отказ";
+  const guestEmail = "guest-rejected@example.com";
+
+  const label = await bookFirstAvailableSlot(page, {
+    date,
+    name: guestName,
+    email: guestEmail,
+  });
+  await expect(page.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+  const my = page.locator("#my");
+  await expect(my.locator("li")).toHaveCount(1);
+  const before = await my.innerText();
+
+  // Занятый Slot — 409 и Error-envelope.
+  const occupied = await createBookingViaSdk(page, {
+    slotStartAt: `${date}T${label}:00+03:00`,
+    guestName,
+    guestEmail,
+    event_type_id: 1,
+  });
+  expect(occupied.status).toBe(409);
+  expect(occupied.message).toBe("slot already booked");
+
+  // Slot вне 14-дневного окна — 400.
+  const outOfWindowDate = moscowDate(15);
+  const outOfWindow = await createBookingViaSdk(page, {
+    slotStartAt: `${outOfWindowDate}T10:00:00+03:00`,
+    guestName,
+    guestEmail,
+    event_type_id: 1,
+  });
+  expect(outOfWindow.status).toBe(400);
+  expect(outOfWindow.message).toBe("slot outside 14-day window");
+
+  // Slot в прошлом — 400.
+  const pastDate = moscowDate(-1);
+  const past = await createBookingViaSdk(page, {
+    slotStartAt: `${pastDate}T10:00:00+03:00`,
+    guestName,
+    guestEmail,
+    event_type_id: 1,
+  });
+  expect(past.status).toBe(400);
+  expect(past.message).toBe("slot is in the past");
+
+  // Slot не по сетке :00/:30 — 400.
+  const offGrid = await createBookingViaSdk(page, {
+    slotStartAt: `${date}T10:15:00+03:00`,
+    guestName,
+    guestEmail,
+    event_type_id: 1,
+  });
+  expect(offGrid.status).toBe(400);
+  expect(offGrid.message).toBe("slot must start at :00 or :30");
+
+  // Неуспешные попытки не добавили записей.
+  await expect(my.locator("li")).toHaveCount(1);
+  expect(await my.innerText()).toBe(before);
+  await expect(my).not.toContainText(expectedDateTime(outOfWindowDate, "10:00"));
+  await expect(my).not.toContainText(expectedDateTime(pastDate, "10:00"));
+  await expect(my).not.toContainText(expectedDateTime(date, "10:15"));
 });

@@ -40,17 +40,6 @@
     return item;
   }
 
-  function formatDateTime(iso) {
-    return new Date(iso).toLocaleString("ru-RU", {
-      timeZone: "Europe/Moscow",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }
-
   function eventTypeTitle(eventTypeId) {
     var found = eventTypes.filter(function (eventType) {
       return eventType.id === eventTypeId;
@@ -105,7 +94,7 @@
     items.forEach(function (booking) {
       var item = document.createElement("li");
       item.textContent =
-        formatDateTime(booking.slotStartAt) +
+        ui.formatDateTime(booking.slotStartAt) +
         " — " +
         booking.guestName +
         " <" +
