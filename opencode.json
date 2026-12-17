@@ -42,6 +42,7 @@
       "rm -rf*": "deny",
       "gh pr merge*": "deny"
     },
+    "external_directory": "deny",
     "webfetch": "deny",
     "websearch": "deny",
     "task": "deny"
