@@ -106,12 +106,12 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - Команда публикуется **комментарием** к issue или к строке PR: событие `issue_comment`/`pull_request_review_comment` создаётся только комментарием. Текст в теле нового issue не запускает workflow — создайте issue, затем напишите команду отдельным комментарием.
   - Запуск разрешён только `OWNER`/`MEMBER`/`COLLABORATOR`; команды ботов игнорируются, поэтому недоверенные пользователи и форки не получают секреты.
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
-  - Результат: ответ в issue/PR и прогон в Actions; ветка и PR создаются от владельца через `AGENT_GITHUB_TOKEN` (fine-grained PAT): запуск идёт как `opencode github run --token "$AGENT_GITHUB_TOKEN"`. `RELEASE_PLEASE_TOKEN` агенту не передаётся.
+  - Результат: ответ в issue/PR и прогон в Actions; ветка и PR создаются от владельца через `AGENT_GITHUB_TOKEN` (fine-grained PAT): `opencode github run` получает его в `GITHUB_TOKEN` и `USE_GITHUB_TOKEN: "true"` (флаг `--token` у CLI включает mock-режим и требует `--event`, поэтому не используется). `RELEASE_PLEASE_TOKEN` агенту не передаётся.
   - Установка CLI: `VERSION: 1.19.6`, затем `curl -fsSL https://opencode.ai/install | bash`; запуск — `opencode github run` с `MODEL`, `MENTIONS: /opencode,/oc` и `SHARE: "false"`.
   - Окружение: Python 3.12, `uv`, Node 22; перед запуском агента ставятся зависимости, применяются миграции и ставится Chromium (`npm ci`, `npx playwright install --with-deps chromium`), чтобы субагенты могли гонять `make test` и `make e2e`.
   - Лимит запусков: перед вызовом модели шаг `Check run limit` считает по Actions API (`actions: read`) прошлые не-skipped запуски `opencode.yml` с тем же `run-name: opencode <issue|PR>` (текущий запуск исключается). После 3 запусков модели не вызывается: в issue/PR публикуется комментарий `limit_exhausted` с последним SHA и ссылкой на лог. Ошибки запуска маркируются комментарием с причиной `timeout` (внутренний таймаут 25 минут), `agent_failed` или `infra`.
   - Таймауты и параллельность: `timeout-minutes: 30` и внутренний `timeout 1500s`; `concurrency` — `opencode-<repo>-<issue|PR>`, `cancel-in-progress: false` (новый запуск не отменяет предыдущий).
-  - Права: `id-token: write`, `contents: read`, `actions: read`, `issues: write`, `pull-requests: write` (нужны для комментариев `limit_exhausted`/ошибок; модели передаётся только `AGENT_GITHUB_TOKEN`, а не `GITHUB_TOKEN`).
+  - Права: `contents: read`, `actions: read`, `issues: write`, `pull-requests: write` (нужны для подсчёта лимита и комментариев `limit_exhausted`/ошибок; модель ходит в GitHub через `GITHUB_TOKEN` = `AGENT_GITHUB_TOKEN`).
   - В `opencode.json` `permission.external_directory: deny`, чтобы субагент не зависал в CI на запросе разрешения доступа вне репозитория.
 - `.github/workflows/review.yml` — независимое ревью PR через OpenCode CLI.
   - Событие: `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`).
@@ -137,7 +137,7 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - Есть таймаут; `concurrency` — по номеру issue; права `issues: write`, токен — `GH_TOKEN` из `secrets.GITHUB_TOKEN`.
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
 
-`id-token: write` есть только у `opencode.yml` — он нужен для OIDC-обмена на токен установки GitHub App; `GITHUB_TOKEN` там используется только для подсчёта лимита и служебных комментариев (`contents: read`, `actions: read`, `issues: write`, `pull-requests: write`) и в модель не передаётся. У `review.yml` OIDC-обмена нет, зато есть `pull-requests: write` для публикации ревью. В `opencode.yml` и `review.yml` `checkout` идёт с `persist-credentials: false`; у `review.yml` `timeout-minutes: 20` (внутренний `timeout 840s`), у `opencode.yml` — `30` (внутренний `timeout 1500s`).
+`opencode.yml` не использует OIDC: `opencode github run` работает с `USE_GITHUB_TOKEN: "true"` и `GITHUB_TOKEN` = `AGENT_GITHUB_TOKEN` (fine-grained PAT владельца), поэтому `id-token: write` не нужен. Служебный `secrets.GITHUB_TOKEN` используется только для подсчёта лимита и комментариев (`contents: read`, `actions: read`, `issues: write`, `pull-requests: write`). У `review.yml` `pull-requests: write` нужен для публикации ревью. В `opencode.yml` и `review.yml` `checkout` идёт с `persist-credentials: false`; у `review.yml` `timeout-minutes: 20` (внутренний `timeout 840s`), у `opencode.yml` — `30` (внутренний `timeout 1500s`).
 
 Issues — входная точка задач. Агент готовит PR, отдельный агент проводит ревью, решение о мерже остаётся за человеком.
 

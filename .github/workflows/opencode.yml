@@ -25,7 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      id-token: write
       contents: read
       pull-requests: write
       issues: write
@@ -123,16 +122,16 @@ jobs:
       - name: Run OpenCode
         id: agent
         if: steps.limit.outputs.allowed == 'true'
-        continue-on-error: true
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          AGENT_GITHUB_TOKEN: ${{ secrets.AGENT_GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.AGENT_GITHUB_TOKEN }}
+          USE_GITHUB_TOKEN: "true"
           MODEL: opencode/deepseek-v4.1-flash-free
           MENTIONS: /opencode,/oc
           SHARE: "false"
         run: |
           set +e
-          timeout -k 10s 1500s opencode github run --token "$AGENT_GITHUB_TOKEN"
+          timeout -k 10s 1500s opencode github run
           code=$?
           set -e
           if [ "$code" -eq 0 ]; then
