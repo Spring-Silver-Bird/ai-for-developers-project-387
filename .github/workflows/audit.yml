@@ -228,7 +228,8 @@ jobs:
               > "$RUNNER_TEMP/audit/audit-report.md"
           fi
 
-          result="$(grep -m1 '^RESULT:' "$RUNNER_TEMP/audit/audit-report.md" | sed 's/^RESULT:[[:space:]]*//' || true)"
+          source .github/scripts/audit-report-fields.sh
+          result="$(audit_report_result "$RUNNER_TEMP/audit/audit-report.md" || true)"
           {
             echo "run_id=$GITHUB_RUN_ID"
             echo "head_sha=$GITHUB_SHA"
@@ -246,7 +247,7 @@ jobs:
               *) echo 'Audit report is missing a valid RESULT' >&2; exit 1 ;;
             esac
             if [ "$result" = FINDINGS ] || [ "$result" = TRAINING ]; then
-              if ! grep -Eq '^ISSUE: (existing )?#[0-9]+[[:space:]]*$' "$RUNNER_TEMP/audit/audit-report.md"; then
+              if ! audit_report_has_issue "$RUNNER_TEMP/audit/audit-report.md"; then
                 echo 'Audit report is missing an issue number' >&2
                 exit 1
               fi
