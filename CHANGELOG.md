@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.6.0](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.5.2...python-project-387-v0.6.0) (2026-12-18)
+
+
+### Features
+
+* authorize booking cancellation by token or owner session ([#19](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/19)) ([#21](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/21)) ([e3d3e4f](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/e3d3e4f172f292cdaf344551260b30a505d7a03d))
+* **frontend:** show and cancel only own bookings ([#15](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/15)) ([666ccd7](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/666ccd740bce98fcb5a25d8c157b3a9e651bf290))
+* owner session auth and guest tokens ([#17](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/17), [#18](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/18)) ([#20](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/20)) ([eacc075](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/eacc07595e37310eb43b50ced43b987f78a15f52))
+* port call calendar app and agent workflow from project 386 ([503aad3](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/503aad3537e90c5b9184c7add0525f4499c9642f))
+
+
+### Bug Fixes
+
+* **frontend:** show booking date and time in guest bookings ([c186a10](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/c186a1023633410562c234dde6383b9b51aee724))
+
+
+### Documentation
+
+* describe opencode-agent app and real permissions ([b58bef1](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/b58bef1bc8d69eca86961a1df755638198467dcd))
+* describe workflow limits and permissions ([47f4087](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/47f408730dfbb211aaba8e8785540bdc2a0537f2))
+* document main branch protection ([f3ca8bb](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/f3ca8bb5375d16158f3a8ca446770a35d30e9327))
+* explain that agent command must be a comment ([7bb0356](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/7bb0356953e4988a748427933406effae762505e))
+
 ## [0.5.2](https://github.com/Spring-Silver-Bird/python-project-386/compare/python-project-386-v0.5.1...python-project-386-v0.5.2) (2026-10-21)
 
 
