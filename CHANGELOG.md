@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.6.0...python-project-387-v0.6.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* run audit workflow with dedicated audit agent ([#36](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/36)) ([f6ed127](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/f6ed1277534c64d5ceed362e1fc3423c3e630862))
+
 ## [0.6.0](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.5.2...python-project-387-v0.6.0) (2026-12-18)
 
 

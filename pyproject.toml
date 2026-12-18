@@ -1,6 +1,6 @@
 [project]
 name = "python-project-387"
-version = "0.6.0"
+version = "0.6.1"
 description = "Календарь звонков — сервис бронирования звонков (Django)"
 readme = "README.md"
 requires-python = ">=3.12"
