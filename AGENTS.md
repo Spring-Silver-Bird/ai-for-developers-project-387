@@ -80,7 +80,8 @@ Single-context layout (one `GLOSSARY.md` + `docs/adr/`). See `docs/agents/domain
 
 - Требуется установленный GitHub App `opencode-agent` на репозитории.
 - Команда в issue/PR: `/oc <задача>` или `/opencode <задача>`; запуск только для `OWNER`/`MEMBER`/`COLLABORATOR`, команды ботов игнорируются. Команда должна быть комментарием — тело нового issue события не создаёт и агент не запускает.
-- Workflow: `.github/workflows/opencode.yml` (команда), `.github/workflows/review.yml` (ревью PR), `.github/workflows/spec.yml` (`/spec`), `.github/workflows/triage.yml` (автотриаж новых issue).
-- Модели: `opencode/deepseek-v4.1-flash-free` для команды, ревью, спеки и триажа; ключ — секрет `OPENCODE_API_KEY`.
+- Workflow: `.github/workflows/opencode.yml` (команда), `.github/workflows/review.yml` (ревью PR), `.github/workflows/spec.yml` (`/spec`), `.github/workflows/triage.yml` (автотриаж новых issue), `.github/workflows/audit.yml` (ежедневный аудит по расписанию и вручную).
+- Модели: `opencode/deepseek-v4.1-flash-free` для команды, ревью, спеки, триажа и аудита; ключ — секрет `OPENCODE_API_KEY`.
+- Аудит создаёт не более одного issue за запуск с меткой `needs-triage` и стабильным fingerprint в заголовке; повторный запуск с той же находкой не создаёт дубль. Инструкция агенту передаётся в `opencode run`; `bash`, `edit` и сеть у агента запрещены, а дедупликация и создание issue идут только через ограниченный инструмент `.opencode/tools/create_audit_issue.js`, запрещённый в `opencode.json` и разрешённый только в audit-job. Отчёты и вывод агента хранятся в artifact, а не в коммитах.
 - `/spec` и `/spec publish` публикуют спецификацию и тикеты от `github-actions[bot]` (`GH_TOKEN` = `secrets.GITHUB_TOKEN`), поэтому их issue не запускают автотриаж; сам триаж слушает только `issues: [opened]` и пропускает `ready-for-agent`.
 - Агенты `spec-writer` и `triage` живут в `.opencode/agent/`; `edit` и делегирование субагентам у них запрещены, bash ограничен нужными `gh`-командами.

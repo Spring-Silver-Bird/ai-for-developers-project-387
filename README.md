@@ -98,7 +98,7 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
 
 ### Агент в GitHub
 
-Используется стандартный GitHub App [`opencode-agent`](https://github.com/apps/opencode-agent), установленный на репозиторий, и четыре workflow на OpenCode:
+Используется стандартный GitHub App [`opencode-agent`](https://github.com/apps/opencode-agent), установленный на репозиторий, и пять workflow на OpenCode:
 
 - `.github/workflows/opencode.yml` — агент по команде в issue или PR.
   - События: `issue_comment` и `pull_request_review_comment`, только `types: [created]`.
@@ -135,6 +135,15 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - Спецификация и тикеты реализуются только после комментария согласования в исходном обращении.
   - Запуск под агентом `spec-writer` из `.opencode/agent/`: `edit` и делегирование субагентам запрещены; `gh api` и `gh issue edit` напрямую недоступны — только через `.opencode/bin/issue-ops`.
   - Есть таймаут; `concurrency` — по номеру issue; права `issues: write`, токен — `GH_TOKEN` из `secrets.GITHUB_TOKEN`.
+  - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
+- `.github/workflows/audit.yml` — ежедневный аудит репозитория агентом через OpenCode CLI.
+  - События: `schedule` (`17 6 * * *`, раз в сутки) и `workflow_dispatch` (ручной запуск из `main`); у ручного запуска есть необязательный input `training` для учебной задачи.
+  - Инструкция агенту находится в тексте запроса `opencode run`; агент только читает репозиторий и проверяет ограниченный чек-лист. Единственный инструмент с побочным эффектом — `.opencode/tools/create_audit_issue.js`, который принимает fingerprint, короткий заголовок и тело отчёта.
+  - Находка получает стабильный fingerprint `audit-<rule-id>-<path-slug>` в заголовке и теле issue; path-slug нормализуется из пути файла в `[a-z0-9]` через одиночные дефисы (до 40 символов), поэтому один и тот же путь всегда даёт один fingerprint. Инструмент сам ищет существующее issue с тем же fingerprint и при повторе возвращает его, не создавая дубль. Инструмент также проверяет формат fingerprint, поля находки и создаёт не более одного issue с меткой `needs-triage` за запуск.
+  - При отсутствии находок отчёт содержит `RESULT: NO_FINDINGS`; ручной запуск с `training=true` создаёт отдельное issue с явной пометкой `TRAINING ONLY`.
+  - `concurrency` — `audit-<repo>`, `cancel-in-progress: false`; `timeout-minutes: 20` и внутренний `timeout 900s`.
+  - Права: `contents: read`, `issues: write`; токен — `GH_TOKEN` из `secrets.GITHUB_TOKEN`; `OPENCODE_PERMISSION` полностью запрещает `bash`, `edit`, субагентов, сеть и вопросы — обойти ограничения через shell или `gh api` нельзя. Инструмент `create_audit_issue` запрещён по умолчанию в `opencode.json` и разрешён только в audit-job.
+  - Отчёт `audit-report.md`, полный JSON-вывод `audit-output.jsonl`, логи и `metadata.txt` сохраняются в `$RUNNER_TEMP` и загружаются artifact `audit-report-<run-id>`, в репозиторий не коммитятся.
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
 
 `opencode.yml` не использует OIDC: `opencode github run` работает с `USE_GITHUB_TOKEN: "true"` и `GITHUB_TOKEN` = `AGENT_GITHUB_TOKEN` (fine-grained PAT владельца), поэтому `id-token: write` не нужен. Служебный `secrets.GITHUB_TOKEN` используется только для подсчёта лимита и комментариев (`contents: read`, `actions: read`, `issues: write`, `pull-requests: write`). У `review.yml` `pull-requests: write` нужен для публикации ревью. В `opencode.yml` и `review.yml` `checkout` идёт с `persist-credentials: false`; у `review.yml` `timeout-minutes: 20` (внутренний `timeout 840s`), у `opencode.yml` — `30` (внутренний `timeout 1500s`).
