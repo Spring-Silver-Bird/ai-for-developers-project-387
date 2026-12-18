@@ -1,9 +1,11 @@
 // Bounded GitHub issue tool for the scheduled audit workflow.
 //
 // The audit job denies bash/edit/webfetch/websearch/task and grants only this
-// tool plus read-only repository inspection. Deduplication and the one-issue
-// limit are enforced here, in code, so prompt-injected content cannot call
-// gh api or create duplicates by changing shell commands.
+// tool plus read-only repository inspection. The tool is denied globally in
+// opencode.json and allowed only by the audit job's OPENCODE_PERMISSION.
+// Deduplication and the one-issue limit are enforced here, in code, so
+// prompt-injected content cannot call gh api or create duplicates by changing
+// shell commands.
 
 const RULE_IDS = [
   "contract-drift",
@@ -15,8 +17,9 @@ const RULE_IDS = [
   "secrets",
 ]
 const TRAINING_FINGERPRINT = "audit-training-manual"
-const NORMAL_FINGERPRINT = new RegExp(`^audit-(${RULE_IDS.join("|")})-[a-z0-9]+(?:-[a-z0-9]+)*$`)
+const NORMAL_FINGERPRINT = new RegExp(`^audit-(${RULE_IDS.join("|")})-(.+)$`)
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+const MAX_PATH_SLUG_LENGTH = 40
 const MAX_FINGERPRINT_LENGTH = 80
 const MAX_TITLE_LENGTH = 120
 const MAX_BODY_LENGTH = 60000
@@ -39,24 +42,37 @@ function normalizeText(value, field, maxLength) {
   return text
 }
 
+function slugifyPath(raw) {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, MAX_PATH_SLUG_LENGTH)
+    .replace(/-+$/g, "")
+}
+
 function validateFingerprint(raw) {
   if (typeof raw !== "string") fail("fingerprint must be a string")
-  const fingerprint = raw.trim()
-  if (fingerprint.length > MAX_FINGERPRINT_LENGTH) {
-    fail(`fingerprint is too long (max ${MAX_FINGERPRINT_LENGTH} characters)`)
-  }
-  if (fingerprint === TRAINING_FINGERPRINT) {
+  const text = raw.trim()
+  if (text === TRAINING_FINGERPRINT) {
     if (process.env.TRAINING !== "true") {
       fail("audit-training-manual is allowed only when TRAINING=true")
     }
-    return fingerprint
+    return text
   }
-  if (!NORMAL_FINGERPRINT.test(fingerprint)) {
+  const match = NORMAL_FINGERPRINT.exec(text)
+  if (!match) {
     fail(
-      "fingerprint must match audit-<rule>-<path-slug> using one of: " +
+      "fingerprint must match audit-<rule>-<path> using one of: " +
         RULE_IDS.join(", ") +
-        " (lower-case path slug with hyphens)",
+        " (for example audit-docs-drift-readme-md)",
     )
+  }
+  const slug = slugifyPath(match[2])
+  if (!slug) fail("fingerprint path slug must contain at least one letter or digit")
+  const fingerprint = `audit-${match[1]}-${slug}`
+  if (fingerprint.length > MAX_FINGERPRINT_LENGTH) {
+    fail(`fingerprint is too long (max ${MAX_FINGERPRINT_LENGTH} characters)`)
   }
   return fingerprint
 }
@@ -134,7 +150,8 @@ export default {
     fingerprint: {
       type: "string",
       description:
-        "Stable fingerprint audit-<rule-id>-<path-slug>, or audit-training-manual in training mode.",
+        "Stable fingerprint audit-<rule-id>-<path-slug>, or audit-training-manual in training mode. " +
+        "The path slug is normalized to lower-case a-z0-9 words joined by single hyphens (max 40 chars).",
     },
     title: {
       type: "string",

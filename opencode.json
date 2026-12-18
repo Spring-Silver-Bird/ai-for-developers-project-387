@@ -45,6 +45,7 @@
     "external_directory": "deny",
     "webfetch": "deny",
     "websearch": "deny",
-    "task": "deny"
+    "task": "deny",
+    "create_audit_issue": "deny"
   }
 }

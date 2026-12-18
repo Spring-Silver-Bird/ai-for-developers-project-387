@@ -63,9 +63,10 @@ jobs:
           TRAINING: ${{ github.event_name == 'workflow_dispatch' && inputs.training || 'false' }}
           # Shell, file edits, web access, subagents, and questions are denied
           # outright. The only side-effecting tool is
-          # .opencode/tools/create_audit_issue.js, which deduplicates by
+          # .opencode/tools/create_audit_issue.js, denied globally in
+          # opencode.json and allowed only here. It deduplicates by
           # fingerprint and creates at most one needs-triage issue per run.
-          OPENCODE_PERMISSION: '{"edit":"deny","task":"deny","webfetch":"deny","websearch":"deny","bash":"deny","question":"deny"}'
+          OPENCODE_PERMISSION: '{"edit":"deny","task":"deny","webfetch":"deny","websearch":"deny","bash":"deny","question":"deny","create_audit_issue":"allow"}'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/audit"
@@ -106,10 +107,15 @@ jobs:
           an already documented limitation. At most one finding per run.
 
           Step 3, stable fingerprint. Choose one rule id from the list above and
-          build FINGERPRINT as audit-<rule-id>-<path-slug>, where path-slug is
-          the lower-case file path with / and . replaced by -, at most 40
-          characters. Example: audit-workflow-permissions-audit-yml. Use the
-          same fingerprint for the same rule and path on every run.
+          build FINGERPRINT as audit-<rule-id>-<path-slug>. Build path-slug from
+          the repository-relative file path: lower-case it, replace every run
+          of characters other than a-z or 0-9 (including / . _) with one
+          hyphen, trim leading/trailing hyphens, and keep at most 40 characters.
+          Example: .github/workflows/audit.yml becomes
+          github-workflows-audit-yml, so FINGERPRINT is
+          audit-workflow-permissions-github-workflows-audit-yml. The tool
+          normalizes path-slug the same way, so use the same rule and path on
+          every run.
 
           Step 4, deduplicate. Do not search for issues yourself: the
           create_audit_issue tool scans existing issues for the same fingerprint
