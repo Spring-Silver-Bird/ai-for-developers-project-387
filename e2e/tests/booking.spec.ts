@@ -779,3 +779,53 @@ test("неуспешное бронирование возвращает оши�
   await expect(my).not.toContainText(expectedDateTime(pastDate, "10:00"));
   await expect(my).not.toContainText(expectedDateTime(date, "10:15"));
 });
+
+// SCOPE: "Мои записи" and the owner page must always render the Slot time in
+// Europe/Moscow regardless of the browser's local timezone (spec #26). A
+// dedicated context pinned to America/New_York fails if frontend/common.js
+// formatDateTime() drops its explicit `timeZone`, which a CI runner (UTC) or a
+// developer machine already in Moscow would otherwise not notice.
+test("гость и владелец видят московское время в контексте America/New_York", async ({
+  browser,
+}) => {
+  const date = moscowDate(13);
+  const guestName = "Гость Нью-Йорк";
+  const guestEmail = "guest-new-york@example.com";
+
+  const context = await browser.newContext({ timezoneId: "America/New_York" });
+  const page = await context.newPage();
+  try {
+    // Guard the guard: if the context were not actually on a non-Moscow
+    // timezone, a missing `timeZone` in formatDateTime() would go unnoticed.
+    const resolvedTz = await page.evaluate(
+      () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
+    expect(resolvedTz).toBe("America/New_York");
+
+    const label = await bookFirstAvailableSlot(page, {
+      date,
+      name: guestName,
+      email: guestEmail,
+    });
+    await expect(page.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
+
+    const expected = expectedDateTime(date, label);
+    const my = page.locator("#my");
+    await expect(my.locator("li")).toHaveCount(1);
+    await expect(my).toContainText(expected);
+    await expect(my).toContainText(guestName);
+    await expect(my).toContainText(guestEmail);
+
+    // The owner page renders the same "ДД.ММ.ГГГГ, ЧЧ:ММ" Moscow label, in the
+    // same non-Moscow context.
+    await loginOwner(page);
+    const ownerItem = page
+      .locator("#ownerBookings li")
+      .filter({ hasText: guestEmail });
+    await expect(ownerItem).toHaveCount(1);
+    await expect(ownerItem).toContainText(expected);
+    await expect(ownerItem).toContainText(guestName);
+  } finally {
+    await context.close();
+  }
+});
