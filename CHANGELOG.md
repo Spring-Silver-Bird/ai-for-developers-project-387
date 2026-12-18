@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.6.1...python-project-387-v0.6.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* accept indented audit report fields ([#40](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/40)) ([c6fe3e7](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/c6fe3e77440c5afa3e5c79226ab2c4d311456b96))
+
 ## [0.6.1](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.6.0...python-project-387-v0.6.1) (2026-12-18)
 
 
