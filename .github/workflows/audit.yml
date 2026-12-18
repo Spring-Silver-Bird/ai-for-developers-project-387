@@ -254,6 +254,11 @@ jobs:
           fi
           exit "$code"
 
+      - name: Publish no-findings report to journal
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/publish-audit-no-findings.py
+
       - name: Upload audit report and agent output
         if: always()
         uses: actions/upload-artifact@v4
