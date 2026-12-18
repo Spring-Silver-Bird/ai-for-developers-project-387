@@ -179,7 +179,7 @@ jobs:
           timeout -k 10s 900s opencode run \
             --print-logs --log-level INFO \
             --model opencode/deepseek-v4.1-flash-free \
-            --agent plan \
+            --agent audit \
             --format json \
             "$PROMPT" < /dev/null \
             2> "$RUNNER_TEMP/audit/audit-logs.txt" \
