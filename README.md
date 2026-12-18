@@ -138,11 +138,11 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
 - `.github/workflows/audit.yml` — ежедневный аудит репозитория агентом через OpenCode CLI.
   - События: `schedule` (`17 6 * * *`, раз в сутки) и `workflow_dispatch` (ручной запуск из `main`); у ручного запуска есть необязательный input `training` для учебной задачи.
-  - Инструкция агенту находится в тексте запроса `opencode run`; агент читает репозиторий, проверяет ограниченный чек-лист и создаёт не более одного issue с меткой `needs-triage`.
-  - Находка получает стабильный fingerprint `audit-<rule-id>-<path-slug>` в заголовке и теле issue; перед созданием агент ищет существующее issue с тем же fingerprint и при повторе не создаёт дубль.
+  - Инструкция агенту находится в тексте запроса `opencode run`; агент только читает репозиторий и проверяет ограниченный чек-лист. Единственный инструмент с побочным эффектом — `.opencode/tools/create_audit_issue.js`, который принимает fingerprint, короткий заголовок и тело отчёта.
+  - Находка получает стабильный fingerprint `audit-<rule-id>-<path-slug>` в заголовке и теле issue; инструмент сам ищет существующее issue с тем же fingerprint и при повторе возвращает его, не создавая дубль. Инструмент также проверяет формат fingerprint, поля находки и создаёт не более одного issue с меткой `needs-triage` за запуск.
   - При отсутствии находок отчёт содержит `RESULT: NO_FINDINGS`; ручной запуск с `training=true` создаёт отдельное issue с явной пометкой `TRAINING ONLY`.
   - `concurrency` — `audit-<repo>`, `cancel-in-progress: false`; `timeout-minutes: 20` и внутренний `timeout 900s`.
-  - Права: `contents: read`, `issues: write`; токен — `GH_TOKEN` из `secrets.GITHUB_TOKEN`; `OPENCODE_PERMISSION` запрещает редактирование файлов, субагентов, сеть, `gh api` и `gh issue edit`.
+  - Права: `contents: read`, `issues: write`; токен — `GH_TOKEN` из `secrets.GITHUB_TOKEN`; `OPENCODE_PERMISSION` полностью запрещает `bash`, `edit`, субагентов, сеть и вопросы — обойти ограничения через shell или `gh api` нельзя.
   - Отчёт `audit-report.md`, полный JSON-вывод `audit-output.jsonl`, логи и `metadata.txt` сохраняются в `$RUNNER_TEMP` и загружаются artifact `audit-report-<run-id>`, в репозиторий не коммитятся.
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
 
