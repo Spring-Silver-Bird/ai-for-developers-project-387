@@ -55,11 +55,23 @@
     return fallback;
   }
 
+  function formatDateTime(iso) {
+    return new Date(iso).toLocaleString("ru-RU", {
+      timeZone: "Europe/Moscow",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
   window.CalendarUI = {
     byId: byId,
     setMessage: setMessage,
     flashMessage: flashMessage,
     fillOwners: fillOwners,
     errorText: errorText,
+    formatDateTime: formatDateTime,
   };
 })();

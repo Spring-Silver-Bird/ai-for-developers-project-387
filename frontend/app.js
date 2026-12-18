@@ -207,7 +207,7 @@
       var item = document.createElement("li");
       item.textContent =
         (booking.status === "cancelled" ? "Отменена: " : "") +
-        formatTime(booking.slotStartAt) +
+        ui.formatDateTime(booking.slotStartAt) +
         " — " +
         booking.guestName +
         " (" +
