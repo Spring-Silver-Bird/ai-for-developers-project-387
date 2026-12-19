@@ -148,6 +148,12 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
   - Исходные данные `audit-input.txt`, отчёт `audit-report.md`, полный JSON-вывод `audit-output.jsonl`, логи и `metadata.txt` сохраняются в `$RUNNER_TEMP` и загружаются artifact `audit-report-<run-id>`, в репозиторий не коммитятся. Если итоговый отчёт не содержит допустимый `RESULT` или для находки либо учебной задачи не указан номер issue, job завершается с ошибкой. Пробелы в начале и конце этих строк допускаются.
   - Модель: `opencode/deepseek-v4.1-flash-free`. Ключ — секрет `OPENCODE_API_KEY`.
 
+`opencode.yml` не использует OIDC: `opencode github run` работает с `USE_GITHUB_TOKEN: "true"` и `GITHUB_TOKEN` = `AGENT_GITHUB_TOKEN` (fine-grained PAT владельца), поэтому `id-token: write` не нужен. Служебный `secrets.GITHUB_TOKEN` используется только для подсчёта лимита и комментариев (`contents: read`, `actions: read`, `issues: write`, `pull-requests: write`). У `review.yml` `pull-requests: write` нужен для публикации ревью. В `opencode.yml` и `review.yml` `checkout` идёт с `persist-credentials: false`; у `review.yml` `timeout-minutes: 20` (внутренний `timeout 840s`), у `opencode.yml` — `30` (внутренний `timeout 1500s`).
+
+Issues — входная точка задач. Агент готовит PR, отдельный агент проводит ревью, решение о мерже остаётся за человеком.
+
+Коммиты — Conventional Commits (`feat: ...`, `fix: ...`, `docs: ...`, `chore: ...`, `refactor: ...`, `test: ...`, `ci: ...`). После мержа в `main` `release-please` сам создаёт release-PR. Для этого добавьте секрет `RELEASE_PLEASE_TOKEN` (PAT); без него шаг релиза пропускается, а остальные проверки работают.
+
 #### Результаты аудита
 
 - [Ручной запуск 50512690062](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/actions/runs/50512690062) из `main` завершился успешно с `RESULT: FINDINGS`. Агент создал отдельное [issue #47](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/47) о некорректном `event_type_id` при своём типе встречи. Находка ожидает решения человека; создание issue само по себе не означает её исправление.
@@ -159,12 +165,6 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
 Сначала я ожидала, что успешный статус GitHub Actions означает завершение всего сценария. Но первый агент нашёл проблему и не создал issue, потому что работал в режиме планирования. Мы настроили отдельного агента и стали проверять не только статус запуска, но и его отчёт.
 
 Ещё я заметила, что повторный запуск с теми же данными может выбрать другую находку. Поэтому для проверки дедупликации важно сравнивать fingerprint и номер issue, а не только входные данные.
-
-`opencode.yml` не использует OIDC: `opencode github run` работает с `USE_GITHUB_TOKEN: "true"` и `GITHUB_TOKEN` = `AGENT_GITHUB_TOKEN` (fine-grained PAT владельца), поэтому `id-token: write` не нужен. Служебный `secrets.GITHUB_TOKEN` используется только для подсчёта лимита и комментариев (`contents: read`, `actions: read`, `issues: write`, `pull-requests: write`). У `review.yml` `pull-requests: write` нужен для публикации ревью. В `opencode.yml` и `review.yml` `checkout` идёт с `persist-credentials: false`; у `review.yml` `timeout-minutes: 20` (внутренний `timeout 840s`), у `opencode.yml` — `30` (внутренний `timeout 1500s`).
-
-Issues — входная точка задач. Агент готовит PR, отдельный агент проводит ревью, решение о мерже остаётся за человеком.
-
-Коммиты — Conventional Commits (`feat: ...`, `fix: ...`, `docs: ...`, `chore: ...`, `refactor: ...`, `test: ...`, `ci: ...`). После мержа в `main` `release-please` сам создаёт release-PR. Для этого добавьте секрет `RELEASE_PLEASE_TOKEN` (PAT); без него шаг релиза пропускается, а остальные проверки работают.
 
 ---
 
