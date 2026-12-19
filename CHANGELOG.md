@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.3](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.6.2...python-project-387-v0.6.3) (2026-12-19)
+
+
+### Bug Fixes
+
+* use first audit report fields for journal ([#44](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/44)) ([52179ec](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/52179ec948d7eea047a988aae7a595507a7ff219))
+
 ## [0.6.2](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.6.1...python-project-387-v0.6.2) (2026-12-18)
 
 
