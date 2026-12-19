@@ -154,6 +154,12 @@ make generate   # TypeSpec → OpenAPI → TS SDK + бандл → pydantic-мо
 - [Ручной запуск 50516659822](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/actions/runs/50516659822) завершился успешно на том же коммите `52179ec948d7eea047a988aae7a595507a7ff219` и с идентичным `audit-input.txt`, но агент выбрал другую находку: `event_type_id: null` в Booking. Он указал `ISSUE: existing #45` и не создал новый issue для неё. [Issue #45](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/45) с тем же fingerprint был создан [предыдущим запуском по расписанию](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/actions/runs/50487005150) на другом коммите. Повтор находки #47 отдельно не проверен: одинаковый вход не гарантирует выбор моделью одной и той же находки.
 - Оба ручных запуска сохранили `audit-input.txt`, `audit-report.md`, `audit-output.jsonl`, логи и метаданные в artifact соответствующего запуска; их срок хранения — 30 дней. Постоянные описания находок и ссылки на исходные прогоны находятся в issue #45 и #47. Публикация `NO_FINDINGS` в журнал #41 этими запусками не проверялась.
 
+#### Личные выводы
+
+Сначала я ожидала, что успешный статус GitHub Actions означает завершение всего сценария. Но первый агент нашёл проблему и не создал issue, потому что работал в режиме планирования. Мы настроили отдельного агента и стали проверять не только статус запуска, но и его отчёт.
+
+Ещё я заметила, что повторный запуск с теми же данными может выбрать другую находку. Поэтому для проверки дедупликации важно сравнивать fingerprint и номер issue, а не только входные данные.
+
 `opencode.yml` не использует OIDC: `opencode github run` работает с `USE_GITHUB_TOKEN: "true"` и `GITHUB_TOKEN` = `AGENT_GITHUB_TOKEN` (fine-grained PAT владельца), поэтому `id-token: write` не нужен. Служебный `secrets.GITHUB_TOKEN` используется только для подсчёта лимита и комментариев (`contents: read`, `actions: read`, `issues: write`, `pull-requests: write`). У `review.yml` `pull-requests: write` нужен для публикации ревью. В `opencode.yml` и `review.yml` `checkout` идёт с `persist-credentials: false`; у `review.yml` `timeout-minutes: 20` (внутренний `timeout 840s`), у `opencode.yml` — `30` (внутренний `timeout 1500s`).
 
 Issues — входная точка задач. Агент готовит PR, отдельный агент проводит ревью, решение о мерже остаётся за человеком.
