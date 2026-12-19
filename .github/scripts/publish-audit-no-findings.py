@@ -11,6 +11,12 @@ from pathlib import Path
 JOURNAL_ISSUE = 41
 
 
+def report_field(report, name):
+    """Use the first field, as the audit workflow does for RESULT."""
+    match = re.search(rf"(?m)^[ \t]*{re.escape(name)}:[ \t]*([^\r\n]*)", report)
+    return match.group(1).strip() if match else None
+
+
 def gh(*args, payload=None):
     result = subprocess.run(
         ["gh", "api", *args],
@@ -27,9 +33,9 @@ def publish(report, repository, sha, server_url, run_id):
         raise ValueError("Invalid repository")
     if not re.fullmatch(r"[0-9a-f]{40}", sha) or not re.fullmatch(r"[0-9]+", run_id):
         raise ValueError("Invalid commit or run ID")
-    if not re.search(r"(?m)^\s*RESULT:\s*NO_FINDINGS\s*$", report):
+    if report_field(report, "RESULT") != "NO_FINDINGS":
         raise ValueError("Missing NO_FINDINGS result")
-    if not re.search(r"(?m)^\s*ISSUE:\s*none\s*$", report, flags=re.IGNORECASE):
+    if (report_field(report, "ISSUE") or "").lower() != "none":
         raise ValueError("Missing ISSUE: none")
     if len(report) > 50000:
         raise ValueError("Report too large")
@@ -57,7 +63,7 @@ def publish(report, repository, sha, server_url, run_id):
 def main():
     report = Path(os.environ["RUNNER_TEMP"], "audit", "audit-report.md").read_text(encoding="utf-8")
     # Publish only a validated no-findings result. Other results have their own issue.
-    if not re.search(r"(?m)^\s*RESULT:\s*NO_FINDINGS\s*$", report):
+    if report_field(report, "RESULT") != "NO_FINDINGS":
         print("No no-findings result to publish")
         return
     result = publish(

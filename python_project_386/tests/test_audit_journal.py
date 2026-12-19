@@ -12,6 +12,12 @@ SHA = "a" * 40
 REPORT = "# Audit report\nRESULT: NO_FINDINGS\nISSUE: none\n## Scope\nBooking contract\n"
 
 
+def test_report_fields_accept_indentation():
+    report = "  RESULT: NO_FINDINGS  \n\tISSUE: none \n"
+    assert journal.report_field(report, "RESULT") == "NO_FINDINGS"
+    assert journal.report_field(report, "ISSUE") == "none"
+
+
 def test_publishes_no_findings_with_run_and_report(monkeypatch):
     calls = []
 
@@ -49,6 +55,37 @@ def test_invalid_reports_are_not_published(monkeypatch, report):
     monkeypatch.setattr(journal, "gh", forbidden)
     with pytest.raises(ValueError):
         journal.publish(report, "owner/repo", SHA, "https://github.com", "42")
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        "RESULT: FINDINGS\nISSUE: #1\n## Evidence\nRESULT: NO_FINDINGS\nISSUE: none\n",
+        "RESULT: NO_FINDINGS\nISSUE: #1\n## Evidence\nISSUE: none\n",
+    ],
+)
+def test_quoted_later_fields_do_not_override_first_fields(monkeypatch, report):
+    def forbidden(*args, **kwargs):
+        pytest.fail("GitHub must not be called")
+
+    monkeypatch.setattr(journal, "gh", forbidden)
+    with pytest.raises(ValueError):
+        journal.publish(report, "owner/repo", SHA, "https://github.com", "42")
+
+
+def test_main_does_not_publish_finding_with_quoted_no_findings(monkeypatch, tmp_path):
+    audit = tmp_path / "audit"
+    audit.mkdir()
+    (audit / "audit-report.md").write_text(
+        "RESULT: FINDINGS\nISSUE: #1\n## Evidence\nRESULT: NO_FINDINGS\nISSUE: none\n"
+    )
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("A finding must not be published as no findings")
+
+    monkeypatch.setattr(journal, "publish", forbidden)
+    journal.main()
 
 
 def test_non_bot_marker_does_not_suppress_result(monkeypatch):
