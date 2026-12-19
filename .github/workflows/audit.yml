@@ -28,10 +28,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The audit reads the repository and creates at most one issue. It does not
-    # need pull-request, actions, or OIDC permissions.
+    # reads pull requests to verify issue closure; no write, actions, or OIDC
+    # permissions are required for pull requests.
     permissions:
       contents: read
       issues: write
+      pull-requests: read
 
     steps:
       - name: Checkout repository
@@ -149,6 +151,12 @@ jobs:
           audit-workflow-permissions-github-workflows-audit-yml. The tool
           normalizes path-slug the same way, so use the same rule and path on
           every run.
+          Also choose a stable, problem-specific finding_id: lower-case letters,
+          digits, and single hyphens, at most 80 characters. It must describe
+          the problem rather than the file, and remain the same if the file
+          moves. Different problems in one file need different identifiers.
+          For the known issue #45 use custom-booking-null-event-type; for #47
+          use invalid-event-type-with-custom-booking.
 
           Step 4, deduplicate. Do not search for issues yourself: the
           create_audit_issue tool scans existing issues for the same fingerprint
@@ -157,6 +165,7 @@ jobs:
           Step 5, create one issue when the finding is new. Call
           create_audit_issue once with:
             - fingerprint: audit-<rule-id>-<path-slug> from Step 3;
+            - finding_id: the problem-specific identifier from Step 3;
             - title: a short single-line finding title without any [audit]
               prefix (the tool adds the stable prefix);
             - body: Markdown starting with "## Finding" and containing:
@@ -169,9 +178,12 @@ jobs:
           The tool adds the audit disclaimer, the
           audit-fingerprint marker, the stable title prefix, and the
           needs-triage label. It returns JSON with status created or existing and
-          the issue number and URL. Use that issue number as ISSUE in your
-          report. Never call the tool again for the same finding; if it returns
-          an existing issue, do not try another fingerprint.
+          the issue number and URL. It can also return regression when a new
+          issue links a confirmed earlier fix, or needs_review when closure or
+          the audited commit does not establish a confirmed fix. Use the issue
+          number as ISSUE in your report, explain the returned status, and do
+          not claim a new issue was created for needs_review. Never call the
+          tool again for the same finding; do not try another identifier.
 
           Step 6, no finding. If there is no confirmed finding and TRAINING is
           false, do not call create_audit_issue. Report RESULT: NO_FINDINGS and
@@ -180,6 +192,7 @@ jobs:
           Step 7, training task. If there is no confirmed finding and TRAINING
           is true, call create_audit_issue once with:
             - fingerprint: audit-training-manual;
+            - finding_id: training-manual;
             - title: "Учебная задача: <short task>" on a single line;
             - body: Markdown starting with "## Training task" that describes a
               bounded educational task clearly marked as educational and does

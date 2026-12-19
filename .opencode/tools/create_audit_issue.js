@@ -24,8 +24,18 @@ const MAX_FINGERPRINT_LENGTH = 80
 const MAX_TITLE_LENGTH = 120
 const MAX_BODY_LENGTH = 60000
 const MAX_PAGES = 20
+// Explicitly verified legacy issue-to-finding mappings; unknown legacy matches
+// remain ambiguous and must not silently collapse different findings.
+const LEGACY_FINDINGS = {
+  "Spring-Silver-Bird/ai-for-developers-project-387": {
+    45: "audit-v2-contract-drift-custom-booking-null-event-type",
+    47: "audit-v2-contract-drift-invalid-event-type-with-custom-booking",
+  },
+}
 
 let createdInRun = null
+let inProgress = false
+let createAttempted = false
 
 function fail(message) {
   throw new Error(message)
@@ -121,9 +131,11 @@ async function github(path, init = {}) {
   return data
 }
 
-async function findExisting(repo, fingerprint) {
+async function findExisting(repo, fingerprint, findingKey) {
   const titleToken = `[${fingerprint}]`
   const bodyMarker = `<!-- audit-fingerprint: ${fingerprint} -->`
+  const matches = []
+  let complete = false
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const issues = await github(`/repos/${repo}/issues?state=all&per_page=100&page=${page}`)
     if (!Array.isArray(issues)) fail("unexpected GitHub issue list response")
@@ -131,27 +143,110 @@ async function findExisting(repo, fingerprint) {
       if (!issue || issue.pull_request) continue
       const title = typeof issue.title === "string" ? issue.title : ""
       const body = typeof issue.body === "string" ? issue.body : ""
-      if (title.includes(titleToken) || body.includes(bodyMarker)) {
-        return { number: issue.number, url: issue.html_url, title }
+      const isLegacyMatch = title.includes(titleToken) || body.includes(bodyMarker)
+      const v2Marker = /<!-- audit-finding-v2: ([a-z0-9-]+) -->/.exec(body)
+      const knownLegacyKey = LEGACY_FINDINGS[repo]?.[issue.number]
+      const relevant = findingKey
+        ? v2Marker?.[1] === findingKey || knownLegacyKey === findingKey || (isLegacyMatch && !v2Marker)
+        : isLegacyMatch
+      if (relevant && issue.user?.login !== "github-actions[bot]") {
+        fail(`issue #${issue.number} is not an audit-bot issue; human review required`)
+      }
+      if (findingKey && knownLegacyKey === findingKey && !v2Marker) {
+        matches.push({ number: issue.number, url: issue.html_url, title, state: issue.state, closedAt: issue.closed_at })
+        continue
+      }
+      if (findingKey && isLegacyMatch && !v2Marker) {
+        if (knownLegacyKey) continue
+        fail(`legacy issue #${issue.number} requires human review before matching a specific finding`)
+      }
+      if ((findingKey && v2Marker?.[1] === findingKey) || (!findingKey && isLegacyMatch)) {
+        matches.push({ number: issue.number, url: issue.html_url, title, state: issue.state, closedAt: issue.closed_at })
       }
     }
-    if (issues.length < 100) return null
+    if (issues.length < 100) {
+      complete = true
+      break
+    }
   }
-  fail("too many issues to deduplicate safely; refusing to create an issue")
+  if (!complete) fail("too many issues to deduplicate safely; refusing to create an issue")
+  if (!findingKey) return matches[0] ?? null
+  if (matches.some((issue) => issue.state !== "open" && issue.state !== "closed")) fail("unknown issue state")
+  const open = matches.filter((issue) => issue.state === "open")
+  if (open.length > 1) fail("multiple open issues match this finding; human review required")
+  if (open.length === 1) return open[0]
+  if (matches.length <= 1) return matches[0] ?? null
+  if (matches.some((issue) => !issue.closedAt || !Number.isFinite(Date.parse(issue.closedAt)))) {
+    fail("cannot order closed issues safely")
+  }
+  matches.sort((a, b) => Date.parse(b.closedAt) - Date.parse(a.closedAt))
+  if (Date.parse(matches[0].closedAt) === Date.parse(matches[1].closedAt)) fail("ambiguous closed issue history")
+  return matches[0]
+}
+
+async function closedByPullRequest(repo, issueNumber) {
+  const [owner, name] = repo.split("/")
+  const query = `query($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      issue(number: $number) {
+        state
+        timelineItems(last: 1, itemTypes: [CLOSED_EVENT, REOPENED_EVENT]) {
+          nodes { __typename ... on ClosedEvent { closer { __typename ... on PullRequest {
+            number url merged mergedAt mergeCommit { oid } repository { nameWithOwner }
+          } } } }
+        }
+      }
+    }
+  }`
+  const response = await github("/graphql", {
+    method: "POST",
+    body: JSON.stringify({ query, variables: { owner, name, number: issueNumber } }),
+  })
+  if (response?.errors?.length || !response?.data?.repository?.issue) {
+    fail("cannot verify closed issue history")
+  }
+  const issue = response.data.repository.issue
+  if (issue.state !== "CLOSED" || !Array.isArray(issue.timelineItems?.nodes)) {
+    fail("issue state or closure history changed while auditing")
+  }
+  const event = issue.timelineItems.nodes[0]
+  const closer = event?.__typename === "ClosedEvent" ? event.closer : null
+  if (
+    closer?.__typename !== "PullRequest" ||
+    closer.merged !== true ||
+    closer.repository?.nameWithOwner !== repo ||
+    !Number.isInteger(closer.number) || closer.number < 1 ||
+    typeof closer.url !== "string" ||
+    !/^[0-9a-f]{40}$/i.test(closer.mergeCommit?.oid ?? "")
+  ) return null
+  return closer
+}
+
+async function fixIsInAuditedCommit(repo, mergeCommit) {
+  const head = process.env.GITHUB_SHA ?? ""
+  if (!/^[0-9a-f]{40}$/i.test(head)) return false
+  const comparison = await github(`/repos/${repo}/compare/${mergeCommit}...${head}`)
+  if (!["ahead", "identical", "behind", "diverged"].includes(comparison?.status)) {
+    fail("cannot verify whether the fixing PR is in the audited commit")
+  }
+  return comparison.status === "ahead" || comparison.status === "identical"
 }
 
 export default {
   description:
     "Deduplicate and create the single GitHub issue for this audit run. " +
-    "The tool finds an existing issue by fingerprint and returns it without creating a duplicate; " +
-    "otherwise it creates at most one issue with the needs-triage label. " +
-    "It adds the required audit disclaimers and fingerprint marker to the body.",
+    "The tool matches problem identities, verifies closed issue history and creates a regression issue only after a confirmed fix. " +
+    "Unclear history requires human review. It creates at most one issue per run with the needs-triage label.",
   args: {
     fingerprint: {
       type: "string",
       description:
         "Stable fingerprint audit-<rule-id>-<path-slug>, or audit-training-manual in training mode. " +
         "The path slug is normalized to lower-case a-z0-9 words joined by single hyphens (max 40 chars).",
+    },
+    finding_id: {
+      type: "string",
+      description: "Stable problem-specific identifier, independent of file path; use training-manual for training.",
     },
     title: {
       type: "string",
@@ -166,39 +261,75 @@ export default {
     },
   },
   async execute(args) {
+    if (inProgress) fail("another audit issue operation is already in progress")
+    inProgress = true
+    try {
+      return await executeIssue(args)
+    } finally {
+      inProgress = false
+    }
+  },
+}
+
+async function executeIssue(args) {
     if (!args || typeof args !== "object") fail("arguments must be an object")
     const repo = process.env.GITHUB_REPOSITORY || ""
     if (!REPO_PATTERN.test(repo)) fail("GITHUB_REPOSITORY is not configured")
     const fingerprint = validateFingerprint(args.fingerprint)
+    const rule = NORMAL_FINGERPRINT.exec(fingerprint)?.[1]
+    const findingId = fingerprint === TRAINING_FINGERPRINT ? null : args.finding_id
+    if (findingId !== null && (typeof findingId !== "string" || findingId.length > 80 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(findingId))) {
+      fail("finding_id must be a lower-case, hyphen-separated problem identifier")
+    }
+    const findingKey = findingId === null ? null : `audit-v2-${rule}-${findingId}`
     const title = normalizeText(args.title, "title", MAX_TITLE_LENGTH).replace(/\s+/g, " ")
     if (/[\r\n]/.test(args.title)) fail("title must be a single line")
     const body = validateBody(args.body, fingerprint)
 
     if (createdInRun) {
-      if (createdInRun.fingerprint === fingerprint) {
-        return JSON.stringify({ status: "created", fingerprint, issue: createdInRun.issue, url: createdInRun.url })
+      if (createdInRun.fingerprint === fingerprint && createdInRun.findingKey === findingKey) {
+        return JSON.stringify({ status: createdInRun.status, fingerprint, issue: createdInRun.issue, url: createdInRun.url })
       }
       fail(`at most one audit issue may be created per run; already created #${createdInRun.issue}`)
     }
+    if (createAttempted) fail("a previous issue creation has an unknown outcome; human review required")
 
-    const existing = await findExisting(repo, fingerprint)
+    const existing = await findExisting(repo, fingerprint, findingKey)
+    let fixingPr = null
     if (existing) {
-      return JSON.stringify({ status: "existing", fingerprint, issue: existing.number, url: existing.url })
+      if (existing.state === "closed" && findingKey) {
+        fixingPr = await closedByPullRequest(repo, existing.number)
+        if (!fixingPr || !(await fixIsInAuditedCommit(repo, fixingPr.mergeCommit.oid))) {
+          return JSON.stringify({ status: "needs_review", fingerprint, issue: existing.number, url: existing.url })
+        }
+      } else {
+        return JSON.stringify({ status: "existing", fingerprint, issue: existing.number, url: existing.url })
+      }
     }
 
+    if (fixingPr && (!/^https:\/\//.test(process.env.GITHUB_SERVER_URL ?? "") || !/^[0-9]+$/.test(process.env.GITHUB_RUN_ID ?? ""))) {
+      fail("cannot publish a regression without a valid workflow run URL")
+    }
     const training = fingerprint === TRAINING_FINGERPRINT
     const header = [
       "> *This was generated by AI during scheduled audit.*",
       ...(training ? ["**TRAINING ONLY — учебная задача, не production-дефект.**"] : []),
       `<!-- audit-fingerprint: ${fingerprint} -->`,
+      ...(findingKey ? [`<!-- audit-finding-v2: ${findingKey} -->`] : []),
+      ...(fixingPr ? [
+        `<!-- audit-regression: ${findingKey}:${existing.number}:${fixingPr.number} -->`,
+        `Previous issue: ${existing.url}`,
+        `Fixing PR: ${fixingPr.url}`,
+      ] : []),
       ...(process.env.GITHUB_SERVER_URL && process.env.GITHUB_RUN_ID
         ? [`Audit run: ${process.env.GITHUB_SERVER_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`]
         : []),
     ].join("\n")
     const fullTitle = training
       ? `[audit][training][${fingerprint}] ${title}`
-      : `[audit][${fingerprint}] ${title}`
+      : fixingPr ? `[audit][regression][${fingerprint}] ${title}` : `[audit][${fingerprint}] ${title}`
 
+    createAttempted = true
     const created = await github(`/repos/${repo}/issues`, {
       method: "POST",
       body: JSON.stringify({
@@ -210,7 +341,7 @@ export default {
     if (!created || typeof created.number !== "number" || typeof created.html_url !== "string") {
       fail("unexpected GitHub issue create response")
     }
-    createdInRun = { fingerprint, issue: created.number, url: created.html_url }
-    return JSON.stringify({ status: "created", fingerprint, issue: created.number, url: created.html_url })
-  },
+    const status = fixingPr ? "regression" : "created"
+    createdInRun = { fingerprint, findingKey, status, issue: created.number, url: created.html_url }
+    return JSON.stringify({ status, fingerprint, issue: created.number, url: created.html_url })
 }
