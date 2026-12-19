@@ -18,6 +18,12 @@ def test_report_fields_accept_indentation():
     assert journal.report_field(report, "ISSUE") == "none"
 
 
+def test_issue_field_is_case_insensitive(monkeypatch):
+    monkeypatch.setattr(journal, "gh", lambda *args, **kwargs: [])
+    report = "RESULT: NO_FINDINGS\nissue: none\n"
+    assert journal.publish(report, "owner/repo", SHA, "https://github.com", "42") == "created"
+
+
 def test_publishes_no_findings_with_run_and_report(monkeypatch):
     calls = []
 

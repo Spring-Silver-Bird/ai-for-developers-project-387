@@ -11,9 +11,10 @@ from pathlib import Path
 JOURNAL_ISSUE = 41
 
 
-def report_field(report, name):
+def report_field(report, name, *, ignore_case=False):
     """Use the first field, as the audit workflow does for RESULT."""
-    match = re.search(rf"(?m)^[ \t]*{re.escape(name)}:[ \t]*([^\r\n]*)", report)
+    flags = re.MULTILINE | (re.IGNORECASE if ignore_case else 0)
+    match = re.search(rf"^[ \t]*{re.escape(name)}:[ \t]*([^\r\n]*)", report, flags=flags)
     return match.group(1).strip() if match else None
 
 
@@ -35,7 +36,7 @@ def publish(report, repository, sha, server_url, run_id):
         raise ValueError("Invalid commit or run ID")
     if report_field(report, "RESULT") != "NO_FINDINGS":
         raise ValueError("Missing NO_FINDINGS result")
-    if (report_field(report, "ISSUE") or "").lower() != "none":
+    if (report_field(report, "ISSUE", ignore_case=True) or "").lower() != "none":
         raise ValueError("Missing ISSUE: none")
     if len(report) > 50000:
         raise ValueError("Report too large")
