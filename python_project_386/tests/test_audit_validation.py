@@ -78,11 +78,21 @@ def test_needs_review_cannot_be_reported_as_no_findings(tmp_path):
 def test_finding_requires_the_matching_issue_tool_response(tmp_path, status):
     process = validate(
         tmp_path,
-        "RESULT: FINDINGS\nISSUE: existing #10\n",
+        "RESULT: FINDINGS\nISSUE: existing #10\nREASON: Human review required\n",
         {"status": "AVAILABLE", "reason": ""},
         [tool_result(status, 10)],
     )
     assert process.returncode == 0, process.stderr
+
+
+def test_finding_needs_review_requires_reason(tmp_path):
+    process = validate(
+        tmp_path,
+        "RESULT: FINDINGS\nISSUE: #10\n",
+        {"status": "AVAILABLE", "reason": ""},
+        [tool_result("needs_review", 10)],
+    )
+    assert process.returncode != 0
 
 
 def test_unavailable_result_without_reason_fails(tmp_path):

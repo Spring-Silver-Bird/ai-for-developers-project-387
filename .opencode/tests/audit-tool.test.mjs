@@ -257,6 +257,29 @@ test("known legacy finding resolves to its original open issue", async () => {
   assert.equal(result.issue, 45)
 })
 
+test("legacy issue 47 resolves to its original open issue", async () => {
+  process.env.GITHUB_REPOSITORY = "Spring-Silver-Bird/ai-for-developers-project-387"
+  process.env.GH_TOKEN = "test-token"
+  globalThis.fetch = async (url, options = {}) => {
+    assert.notEqual(options.method, "POST", "an existing issue must not be recreated")
+    return new Response(JSON.stringify([{
+      number: 47, state: "open", user: { login: "github-actions[bot]" },
+      title: "[audit][audit-contract-drift-python-project-386-python-project-386-vi] old",
+      body: "<!-- audit-fingerprint: audit-contract-drift-python-project-386-python-project-386-vi -->",
+      html_url: "https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/47",
+    }]), { status: 200 })
+  }
+  const tool = await freshTool()
+  const result = JSON.parse(await tool.execute({
+    fingerprint: "audit-contract-drift-python-project-386-python-project-386-vi",
+    finding_id: "invalid-event-type-with-custom-booking",
+    title: "Invalid event type",
+    body,
+  }))
+  assert.equal(result.status, "existing")
+  assert.equal(result.issue, 47)
+})
+
 test("known legacy finding remains identifiable if the source path changes", async () => {
   process.env.GITHUB_REPOSITORY = "Spring-Silver-Bird/ai-for-developers-project-387"
   process.env.GH_TOKEN = "test-token"
