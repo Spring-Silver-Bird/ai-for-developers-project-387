@@ -88,6 +88,119 @@ test("the original training issue continues to deduplicate without regression ha
   }
 })
 
+test("sandbox regression training creates a clearly marked educational issue", async () => {
+  process.env.GITHUB_REPOSITORY = "Spring-Silver-Bird/calendar-audit-sandbox"
+  process.env.GITHUB_EVENT_NAME = "workflow_dispatch"
+  process.env.TRAINING = "true"
+  process.env.GH_TOKEN = "test-token"
+  let created
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === "POST") {
+      created = JSON.parse(options.body)
+      return new Response(JSON.stringify({ number: 12, html_url: "https://github.com/x/y/issues/12" }), { status: 201 })
+    }
+    return new Response("[]", { status: 200 })
+  }
+  const tool = await freshTool()
+  try {
+    const result = JSON.parse(await tool.execute({
+      fingerprint: "audit-test-gap-sandbox-regression-fixture", finding_id: "sandbox-regression-demo",
+      title: "Учебная задача: пример", body: "## Training task\nEducational only.",
+    }))
+    assert.equal(result.status, "created")
+    assert.match(created.title, /\[training\]/)
+    assert.match(created.body, /TRAINING ONLY/)
+    assert.match(created.body, /audit-finding-v2/)
+  } finally {
+    delete process.env.TRAINING
+    delete process.env.GITHUB_EVENT_NAME
+  }
+})
+
+test("sandbox training rejects ordinary finding fingerprints before contacting GitHub", async () => {
+  process.env.GITHUB_REPOSITORY = "Spring-Silver-Bird/calendar-audit-sandbox"
+  process.env.GITHUB_EVENT_NAME = "workflow_dispatch"
+  process.env.TRAINING = "true"
+  process.env.GH_TOKEN = "test-token"
+  globalThis.fetch = async () => { throw new Error("GitHub must not be called") }
+  const tool = await freshTool()
+  try {
+    await assert.rejects(() => tool.execute({
+      fingerprint: "audit-contract-drift-example", finding_id: "example",
+      title: "Example", body: "## Finding\nSEVERITY: minor\nFILE: example\nCONDITION: x\nIMPACT: x\nEVIDENCE: x",
+    }), /sandbox training/)
+  } finally {
+    delete process.env.TRAINING
+    delete process.env.GITHUB_EVENT_NAME
+  }
+})
+
+test("reserved sandbox training cannot create issues in another repository", async () => {
+  process.env.GITHUB_REPOSITORY = "owner/repo"
+  process.env.GITHUB_EVENT_NAME = "workflow_dispatch"
+  process.env.TRAINING = "true"
+  process.env.GH_TOKEN = "test-token"
+  globalThis.fetch = async () => { throw new Error("GitHub must not be called") }
+  const tool = await freshTool()
+  try {
+    await assert.rejects(() => tool.execute({
+      fingerprint: "audit-test-gap-sandbox-regression-fixture", finding_id: "sandbox-regression-demo",
+      title: "Учебная задача", body: "## Training task\nEducational only.",
+    }), /sandbox/)
+  } finally {
+    delete process.env.TRAINING
+    delete process.env.GITHUB_EVENT_NAME
+  }
+})
+
+test("sandbox training regression retains training and regression markers", async () => {
+  const repo = "Spring-Silver-Bird/calendar-audit-sandbox"
+  process.env.GITHUB_REPOSITORY = repo
+  process.env.GITHUB_EVENT_NAME = "workflow_dispatch"
+  process.env.TRAINING = "true"
+  process.env.GH_TOKEN = "test-token"
+  process.env.GITHUB_SHA = "b".repeat(40)
+  process.env.GITHUB_SERVER_URL = "https://github.com"
+  process.env.GITHUB_RUN_ID = "123"
+  let created
+  globalThis.fetch = async (url, options = {}) => {
+    if (url.endsWith("/graphql")) {
+      return new Response(JSON.stringify({ data: { repository: { issue: {
+        state: "CLOSED", timelineItems: { nodes: [{ __typename: "ClosedEvent", closer: {
+          __typename: "PullRequest", number: 8, url: `https://github.com/${repo}/pull/8`,
+          merged: true, mergedAt: "2026-01-01T00:00:00Z", mergeCommit: { oid: "a".repeat(40) },
+          repository: { nameWithOwner: repo },
+        } }] },
+      } } } }), { status: 200 })
+    }
+    if (url.includes("/compare/")) return new Response(JSON.stringify({ status: "ahead" }), { status: 200 })
+    if (options.method === "POST") {
+      created = JSON.parse(options.body)
+      return new Response(JSON.stringify({ number: 11, html_url: `https://github.com/${repo}/issues/11` }), { status: 201 })
+    }
+    return new Response(JSON.stringify([{
+      number: 10, state: "closed", user: { login: "github-actions[bot]" }, title: "original",
+      body: "<!-- audit-finding-v2: audit-v2-test-gap-sandbox-regression-demo -->",
+      html_url: `https://github.com/${repo}/issues/10`,
+    }]), { status: 200 })
+  }
+  const tool = await freshTool()
+  try {
+    const result = JSON.parse(await tool.execute({
+      fingerprint: "audit-test-gap-sandbox-regression-fixture", finding_id: "sandbox-regression-demo",
+      title: "Учебная задача: пример", body: "## Training task\nEducational only.",
+    }))
+    assert.equal(result.status, "regression")
+    assert.match(created.title, /\[training\]\[regression\]/)
+    assert.match(created.body, /TRAINING ONLY/)
+    assert.match(created.body, new RegExp(`${repo}/issues/10`))
+    assert.match(created.body, new RegExp(`${repo}/pull/8`))
+  } finally {
+    delete process.env.TRAINING
+    delete process.env.GITHUB_EVENT_NAME
+  }
+})
+
 test("different problems in one file do not collapse into the same issue", async () => {
   process.env.GITHUB_REPOSITORY = "owner/repo"
   process.env.GH_TOKEN = "test-token"
@@ -373,6 +486,7 @@ test("confirmed regression creates an issue linked to the closed issue and fixin
   assert.match(created.body, /https:\/\/github\.com\/owner\/repo\/issues\/10/)
   assert.match(created.body, /https:\/\/github\.com\/owner\/repo\/pull\/8/)
   assert.match(created.body, /https:\/\/github\.com\/owner\/repo\/actions\/runs\/123/)
+  assert.match(created.body, new RegExp(`Audited commit: ${"b".repeat(40)}`))
   assert.match(created.body, /EVIDENCE: contract and response/)
 })
 
