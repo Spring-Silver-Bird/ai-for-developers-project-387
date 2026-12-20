@@ -212,7 +212,7 @@ jobs:
             RESULT: FINDINGS | REGRESSION | NO_FINDINGS | TRAINING | DATA_UNAVAILABLE
             FINGERPRINT: ...
             ISSUE: #N | existing #N | none
-            REASON: ... (required for DATA_UNAVAILABLE)
+            REASON: ... (required for DATA_UNAVAILABLE and needs_review)
             ## Scope
             ...
             ## Finding
