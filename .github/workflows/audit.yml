@@ -27,9 +27,8 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # The audit reads the repository and creates at most one issue. It does not
-    # reads pull requests to verify issue closure; no write, actions, or OIDC
-    # permissions are required for pull requests.
+    # The audit reads the repository and pull requests to verify issue closure,
+    # and creates at most one issue. It needs no PR write, actions, or OIDC access.
     permissions:
       contents: read
       issues: write
@@ -159,8 +158,8 @@ jobs:
           use invalid-event-type-with-custom-booking.
 
           Step 4, deduplicate. Do not search for issues yourself: the
-          create_audit_issue tool scans existing issues for the same fingerprint
-          and returns the existing issue without creating a duplicate.
+          create_audit_issue tool scans existing issues for the same finding_id
+          and rule, and returns the existing issue without creating a duplicate.
 
           Step 5, create one issue when the finding is new. Call
           create_audit_issue once with:

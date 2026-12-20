@@ -157,7 +157,6 @@ async function findExisting(repo, fingerprint, findingKey) {
         continue
       }
       if (findingKey && isLegacyMatch && !v2Marker) {
-        if (knownLegacyKey) continue
         fail(`legacy issue #${issue.number} requires human review before matching a specific finding`)
       }
       if ((findingKey && v2Marker?.[1] === findingKey) || (!findingKey && isLegacyMatch)) {
@@ -278,7 +277,7 @@ async function executeIssue(args) {
     const fingerprint = validateFingerprint(args.fingerprint)
     const rule = NORMAL_FINGERPRINT.exec(fingerprint)?.[1]
     const findingId = fingerprint === TRAINING_FINGERPRINT ? null : args.finding_id
-    if (findingId !== null && (typeof findingId !== "string" || findingId.length > 80 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(findingId))) {
+    if (fingerprint !== TRAINING_FINGERPRINT && (typeof findingId !== "string" || findingId.length > 80 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(findingId))) {
       fail("finding_id must be a lower-case, hyphen-separated problem identifier")
     }
     const findingKey = findingId === null ? null : `audit-v2-${rule}-${findingId}`

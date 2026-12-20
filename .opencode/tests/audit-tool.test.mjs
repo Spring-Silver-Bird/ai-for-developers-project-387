@@ -60,6 +60,7 @@ test("finding identity is required and bounded", async () => {
   const tool = await freshTool()
   const args = { fingerprint: "audit-contract-drift-calendar-store-py", title: "Unexpected null", body }
   await assert.rejects(() => tool.execute(args), /finding_id/)
+  await assert.rejects(() => tool.execute({ ...args, finding_id: null }), /finding_id/)
   await assert.rejects(() => tool.execute({ ...args, finding_id: "a".repeat(81) }), /finding_id/)
 })
 
@@ -166,6 +167,27 @@ test("known legacy finding remains identifiable if the source path changes", asy
   }))
   assert.equal(result.status, "existing")
   assert.equal(result.issue, 45)
+})
+
+test("a mismatched identity for a known legacy fingerprint requires human review", async () => {
+  process.env.GITHUB_REPOSITORY = "Spring-Silver-Bird/ai-for-developers-project-387"
+  process.env.GH_TOKEN = "test-token"
+  let posts = 0
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === "POST") posts += 1
+    return new Response(JSON.stringify([{
+      number: 45, state: "open", user: { login: "github-actions[bot]" },
+      title: "[audit][audit-contract-drift-python-project-386-python-project-386-ca] old",
+      body: "<!-- audit-fingerprint: audit-contract-drift-python-project-386-python-project-386-ca -->",
+      html_url: "https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/45",
+    }]), { status: 200 })
+  }
+  const tool = await freshTool()
+  await assert.rejects(() => tool.execute({
+    fingerprint: "audit-contract-drift-python-project-386-python-project-386-ca",
+    finding_id: "some-other-problem", title: "Potential finding", body,
+  }), /requires human review/)
+  assert.equal(posts, 0)
 })
 
 test("an unmapped legacy match requires review instead of suppressing a new problem", async () => {
