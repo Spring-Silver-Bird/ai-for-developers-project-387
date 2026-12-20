@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.0](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.6.3...python-project-387-v0.7.0) (2026-12-20)
+
+
+### Features
+
+* identify repeated audit findings after fixes ([#53](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/53)) ([9304b03](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/9304b038513a9423daa1a2fb499a6c4ea10d712b))
+* report unavailable audit data and regressions ([#54](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/54)) ([f299aed](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/f299aed3f5275207c216fb00536de4ce850bb4fe))
+
+
+### Bug Fixes
+
+* require audit review reasons ([#55](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/55)) ([aae0429](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/aae0429c91a76959f73c3f8c67d392d228588622))
+
+
+### Documentation
+
+* record scheduled audit run evidence ([#48](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/48)) ([cb1d8e1](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/cb1d8e1a77e1613f2d0b7b46120a73242eb8c352))
+
 ## [0.6.3](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.6.2...python-project-387-v0.6.3) (2026-12-19)
 
 
