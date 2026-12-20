@@ -70,6 +70,8 @@ def validate(report, input_status, events):
     }
     if output.get("status") not in expected[result]:
         raise ValueError("Report result does not match tool output")
+    if output.get("status") == "needs_review" and not field(report, "REASON"):
+        raise ValueError("Result needs an explicit human-review reason")
     fingerprint = args.get("fingerprint")
     sandbox_fingerprint = fingerprint == "audit-test-gap-sandbox-regression-fixture"
     if (
@@ -86,8 +88,6 @@ def validate(report, input_status, events):
     if result == "TRAINING":
         if fingerprint != "audit-training-manual" and not sandbox_training:
             raise ValueError("Training result is not linked to the training fingerprint")
-        if output.get("status") == "needs_review" and not field(report, "REASON"):
-            raise ValueError("Training result needs an explicit human-review reason")
     return {"result": result, "issue": int(match.group(1)), "reason": field(report, "REASON") or ""}
 
 

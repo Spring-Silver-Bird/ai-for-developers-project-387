@@ -184,6 +184,8 @@ jobs:
           number as ISSUE in your report, explain the returned status, and do
           not claim a new issue was created for needs_review. Never call the
           tool again for the same finding; do not try another identifier.
+          If the tool returns needs_review, include a non-empty REASON field
+          explaining that human review is required and why.
           Use RESULT: REGRESSION only if the tool returned status regression.
           For created, existing, or needs_review use RESULT: FINDINGS.
 
@@ -210,7 +212,7 @@ jobs:
             RESULT: FINDINGS | REGRESSION | NO_FINDINGS | TRAINING | DATA_UNAVAILABLE
             FINGERPRINT: ...
             ISSUE: #N | existing #N | none
-            REASON: ... (required for DATA_UNAVAILABLE)
+            REASON: ... (required for DATA_UNAVAILABLE and needs_review)
             ## Scope
             ...
             ## Finding
