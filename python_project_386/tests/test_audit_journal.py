@@ -106,3 +106,48 @@ def test_non_bot_marker_does_not_suppress_result(monkeypatch):
     monkeypatch.setattr(journal, "gh", fake_gh)
     assert journal.publish(REPORT, "owner/repo", SHA, "https://github.com", "42") == "created"
     assert len(calls) == 2
+
+
+def test_unavailable_data_is_published_without_claiming_no_findings(monkeypatch):
+    calls = []
+
+    def fake_gh(*args, payload=None):
+        calls.append((args, payload))
+        return [] if payload is None else {"id": 123}
+
+    monkeypatch.setattr(journal, "gh", fake_gh)
+    report = "RESULT: DATA_UNAVAILABLE\nISSUE: none\nREASON: missing source\n"
+    assert journal.publish(report, "owner/repo", SHA, "https://github.com", "42") == "created"
+    body = calls[1][1]["body"]
+    assert "DATA_UNAVAILABLE" in body
+    assert "missing source" in body
+    assert "подтверждённых находок нет" not in body
+    assert "https://github.com/owner/repo/actions/runs/42" in body
+
+
+def test_unknown_repository_does_not_default_to_production_journal():
+    with pytest.raises(ValueError):
+        journal.journal_number("owner/sandbox", "")
+    assert journal.journal_number("owner/sandbox", "7") == 7
+    assert journal.journal_number("Spring-Silver-Bird/ai-for-developers-project-387", "") == 41
+
+
+def test_identical_unavailable_result_is_not_repeated(monkeypatch):
+    report = "RESULT: DATA_UNAVAILABLE\nISSUE: none\nREASON: missing source\n"
+    calls = []
+
+    def first_gh(*args, payload=None):
+        calls.append(payload)
+        return [] if payload is None else {"id": 123}
+
+    monkeypatch.setattr(journal, "gh", first_gh)
+    assert journal.publish(report, "owner/repo", SHA, "https://github.com", "42") == "created"
+    marker = calls[-1]["body"].splitlines()[0]
+    assert marker.startswith(f"<!-- audit-data-unavailable:{SHA}:")
+
+    def second_gh(*args, payload=None):
+        assert payload is None, "identical unavailable result must not be posted again"
+        return [[{"body": marker, "user": {"login": "github-actions[bot]"}}]]
+
+    monkeypatch.setattr(journal, "gh", second_gh)
+    assert journal.publish(report, "owner/repo", SHA, "https://github.com", "43") == "existing"
