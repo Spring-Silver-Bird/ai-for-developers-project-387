@@ -21,6 +21,10 @@ export type Booking = {
      * Описание своего типа встречи, если гость его указал.
      */
     eventTypeDescription?: string;
+    /**
+     * Тема разговора, указанная гостем отдельно от типа встречи.
+     */
+    conversationTopic?: string;
     owner_id: number;
     slotStartAt: string;
     guestName: string;
@@ -41,6 +45,10 @@ export type BookingCreate = {
      */
     owner_id?: number;
     customEventType?: CustomEventType;
+    /**
+     * Необязательная тема разговора; пустая строка после удаления пробелов считается отсутствием темы.
+     */
+    conversationTopic?: string;
     slotStartAt: string;
     guestName: string;
     /**

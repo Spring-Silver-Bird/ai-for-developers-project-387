@@ -460,6 +460,9 @@ components:
         eventTypeDescription:
           type: string
           description: Описание своего типа встречи, если гость его указал.
+        conversationTopic:
+          type: string
+          description: Тема разговора, указанная гостем отдельно от типа встречи.
         owner_id:
           type: integer
           format: int32
@@ -493,6 +496,9 @@ components:
           description: Нужен для своего типа встречи; для EventType выводится из event_type_id.
         customEventType:
           $ref: '#/components/schemas/CustomEventType'
+        conversationTopic:
+          type: string
+          description: Необязательная тема разговора; пустая строка после удаления пробелов считается отсутствием темы.
         slotStartAt:
           type: string
           format: date-time

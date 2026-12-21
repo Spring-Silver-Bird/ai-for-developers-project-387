@@ -132,6 +132,35 @@ def book_custom(client, **over):
     )
 
 
+@pytest.mark.parametrize("create", [book, book_custom])
+def test_conversation_topic_survives_booking_responses(client, create):
+    response = create(client, conversationTopic="  Обсудить проект  ")
+    assert response.status_code == 201
+    booking = response.json()
+    assert booking["conversationTopic"] == "Обсудить проект"
+    mine = client.post(
+        "/api/bookings/my/",
+        data=json.dumps({"guestTokens": [booking["guestToken"]]}),
+        content_type="application/json",
+    )
+    assert mine.json()[0]["conversationTopic"] == "Обсудить проект"
+    login_owner(client)
+    assert client.get("/api/bookings/").json()[0]["conversationTopic"] == "Обсудить проект"
+    assert cancel(client, booking).json()["conversationTopic"] == "Обсудить проект"
+
+
+@pytest.mark.parametrize("topic", [None, 42, True, [], {}])
+def test_booking_rejects_non_string_conversation_topic(client, topic):
+    assert book(client, conversationTopic=topic).status_code == 400
+
+
+@pytest.mark.parametrize("extra", [{}, {"conversationTopic": "  "}])
+def test_booking_omits_empty_conversation_topic(client, extra):
+    response = book(client, **extra)
+    assert response.status_code == 201
+    assert "conversationTopic" not in response.json()
+
+
 def test_index_renders_frontend_shell_without_seed_data(client):
     r = client.get("/")
     assert r.status_code == 200

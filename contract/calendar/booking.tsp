@@ -11,6 +11,8 @@ model Booking {
   eventTypeTitle: string;
   /** Описание своего типа встречи, если гость его указал. */
   eventTypeDescription?: string;
+  /** Тема разговора, указанная гостем отдельно от типа встречи. */
+  conversationTopic?: string;
   owner_id: int32;
   slotStartAt: utcDateTime;
   guestName: string;
@@ -49,6 +51,8 @@ model BookingCreate {
   /** Нужен для своего типа встречи; для EventType выводится из event_type_id. */
   owner_id?: int32;
   customEventType?: CustomEventType;
+  /** Необязательная тема разговора; пустая строка после удаления пробелов считается отсутствием темы. */
+  conversationTopic?: string;
   slotStartAt: utcDateTime;
   guestName: string;
   /** Email гостя. */

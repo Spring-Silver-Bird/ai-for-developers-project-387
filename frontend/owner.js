@@ -101,6 +101,7 @@
         booking.guestEmail +
         "> — " +
         bookingTitle(booking) +
+        (booking.conversationTopic ? " — Тема: " + booking.conversationTopic : "") +
         " — " +
         statusLabel(booking.status) +
         " ";

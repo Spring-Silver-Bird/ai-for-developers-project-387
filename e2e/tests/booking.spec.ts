@@ -244,6 +244,7 @@ test("гость бронирует свой тип встречи", async ({ pa
   await slot.click();
   await page.getByPlaceholder("Ваше имя").fill("Гость Свой");
   await page.getByPlaceholder("Email").fill("guest-custom@example.com");
+  await page.getByPlaceholder("Тема разговора").fill("План проекта");
   await page.getByRole("button", { name: "Забронировать" }).click();
 
   await expect(page.locator("#msg")).toContainText(/Готово! Запись №\d+ создана/);
@@ -254,6 +255,7 @@ test("гость бронирует свой тип встречи", async ({ pa
   const upcoming = page.locator("#ownerBookings");
   await expect(upcoming).toContainText(title);
   await expect(upcoming).toContainText("Свой формат");
+  await expect(upcoming).toContainText("Тема: План проекта");
   await expect(upcoming).toContainText(expected);
   await expect(page.locator("#ownerTypes")).not.toContainText(title);
 });

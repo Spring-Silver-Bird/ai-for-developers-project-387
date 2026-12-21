@@ -282,6 +282,10 @@
       guestName: $("guestName").value,
       guestEmail: $("guestEmail").value,
     };
+    var topic = $("conversationTopic").value.trim();
+    if (topic) {
+      body.conversationTopic = topic;
+    }
     if (isCustomType()) {
       var customTitle = customTitleInput.value.trim();
       if (!customTitle) {
