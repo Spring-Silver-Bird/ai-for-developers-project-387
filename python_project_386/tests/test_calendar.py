@@ -651,7 +651,7 @@ def test_guest_books_custom_event_type(client):
     created = book_custom(client)
     assert created.status_code == 201
     booking = created.json()
-    assert booking["event_type_id"] is None
+    assert "event_type_id" not in booking
     assert booking["eventTypeTitle"] == "Свой звонок"
     assert booking["eventTypeDescription"] == "Обсудить проект"
     assert booking["owner_id"] == 1
@@ -664,6 +664,32 @@ def test_guest_books_custom_event_type(client):
 
     conflict = book(client, slotStartAt=booking["slotStartAt"])
     assert conflict.status_code == 409
+
+
+def test_custom_booking_omits_event_type_id_in_response(client):
+    response = book_custom(client)
+    assert response.status_code == 201
+    booking = response.json()
+    assert "event_type_id" not in booking
+    mine = client.post(
+        "/api/bookings/my/", data=json.dumps({"guestTokens": [booking["guestToken"]]}), content_type="application/json"
+    )
+    assert "event_type_id" not in mine.json()[0]
+    login_owner(client)
+    assert "event_type_id" not in client.get("/api/bookings/?owner_id=1").json()[0]
+    assert "event_type_id" not in cancel(client, booking).json()
+
+
+@pytest.mark.parametrize("invalid_id", [None, "1", 1.5, True])
+def test_custom_booking_rejects_invalid_event_type_id(client, invalid_id):
+    response = book_custom(client, event_type_id=invalid_id)
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize("invalid_id", [None, "1", 1.5, True])
+def test_booking_rejects_invalid_owner_id_with_valid_event_type(client, invalid_id):
+    response = book(client, owner_id=invalid_id)
+    assert response.status_code == 400
 
 
 def test_custom_event_type_without_description(client):
