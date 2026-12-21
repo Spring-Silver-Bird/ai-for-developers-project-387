@@ -191,6 +191,7 @@ def create_booking(
     event_type_id: int | None = None,
     owner_id: int | None = None,
     custom_event_type: dict | None = None,
+    conversation_topic: str | None = None,
 ) -> tuple[dict | None, str | None, int]:
     from django.core.exceptions import ValidationError
     from django.core.validators import validate_email
@@ -243,6 +244,8 @@ def create_booking(
         booking["event_type_id"] = event_type_id
     if event_type_description is not None:
         booking["eventTypeDescription"] = event_type_description
+    if conversation_topic and conversation_topic.strip():
+        booking["conversationTopic"] = conversation_topic.strip()
     _bookings[_next_id] = booking
     _next_id += 1
     return booking, None, 201

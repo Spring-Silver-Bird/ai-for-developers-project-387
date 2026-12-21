@@ -25,6 +25,9 @@ class Booking(BaseModel):
     eventTypeDescription: str | None = Field(
         None, description='Описание своего типа встречи, если гость его указал.'
     )
+    conversationTopic: str | None = Field(
+        None, description='Тема разговора, указанная гостем отдельно от типа встречи.'
+    )
     owner_id: int
     slotStartAt: AwareDatetime
     guestName: str
@@ -108,6 +111,10 @@ class BookingCreate(BaseModel):
         description='Нужен для своего типа встречи; для EventType выводится из event_type_id.',
     )
     customEventType: CustomEventType | None = None
+    conversationTopic: str | None = Field(
+        None,
+        description='Необязательная тема разговора; пробелы по краям удаляются, пустая после этого строка считается отсутствием темы.',
+    )
     slotStartAt: AwareDatetime
     guestName: str
     guestEmail: str = Field(..., description='Email гостя.')

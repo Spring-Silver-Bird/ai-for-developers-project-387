@@ -267,6 +267,9 @@ def api_bookings_create(request):
         return JsonResponse({"error": "invalid slotStartAt"}, status=400)
     guest_name = payload.get("guestName")
     guest_email = payload.get("guestEmail")
+    topic = payload.get("conversationTopic")
+    if "conversationTopic" in payload and not isinstance(topic, str):
+        return JsonResponse({"error": "conversationTopic must be a string"}, status=400)
     if not isinstance(guest_name, str) or not isinstance(guest_email, str):
         return JsonResponse({"error": "guestName/guestEmail required"}, status=400)
     booking, err, status = create_booking(
@@ -277,6 +280,7 @@ def api_bookings_create(request):
         event_type_id=event_type_id,
         owner_id=owner_id,
         custom_event_type=custom_event_type,
+        conversation_topic=topic,
     )
     if err:
         return JsonResponse({"error": err}, status=status)
