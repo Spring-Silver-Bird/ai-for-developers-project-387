@@ -46,7 +46,7 @@ export type BookingCreate = {
     owner_id?: number;
     customEventType?: CustomEventType;
     /**
-     * Необязательная тема разговора; пустая строка после удаления пробелов считается отсутствием темы.
+     * Необязательная тема разговора; пробелы по краям удаляются, пустая после этого строка считается отсутствием темы.
      */
     conversationTopic?: string;
     slotStartAt: string;

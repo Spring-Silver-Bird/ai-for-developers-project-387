@@ -113,7 +113,7 @@ class BookingCreate(BaseModel):
     customEventType: CustomEventType | None = None
     conversationTopic: str | None = Field(
         None,
-        description='Необязательная тема разговора; пустая строка после удаления пробелов считается отсутствием темы.',
+        description='Необязательная тема разговора; пробелы по краям удаляются, пустая после этого строка считается отсутствием темы.',
     )
     slotStartAt: AwareDatetime
     guestName: str
