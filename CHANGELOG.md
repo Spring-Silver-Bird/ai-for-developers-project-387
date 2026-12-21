@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.7.0...python-project-387-v0.8.0) (2026-12-21)
+
+
+### Features
+
+* add conversation topic to bookings ([#58](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/58)) ([d6fc9d3](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/d6fc9d39cbce09babcb42a058c65736de42e8f2f))
+
+
+### Bug Fixes
+
+* enforce booking identifier contract ([#56](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/56)) ([ebf9446](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/ebf9446aa97cbdf365d06afe73b5388e69171326))
+
 ## [0.7.0](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.6.3...python-project-387-v0.7.0) (2026-12-20)
 
 
