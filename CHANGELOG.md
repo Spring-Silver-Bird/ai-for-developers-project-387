@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.8.0...python-project-387-v0.8.1) (2026-12-21)
+
+
+### Documentation
+
+* update audit findings status ([#60](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/issues/60)) ([4fef4de](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/commit/4fef4deea324e787550d5610af5448140baf5267))
+
 ## [0.8.0](https://github.com/Spring-Silver-Bird/ai-for-developers-project-387/compare/python-project-387-v0.7.0...python-project-387-v0.8.0) (2026-12-21)
 
 
