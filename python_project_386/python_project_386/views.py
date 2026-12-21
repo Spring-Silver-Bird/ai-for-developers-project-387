@@ -247,6 +247,10 @@ def api_bookings_create(request):
         return JsonResponse({"error": "invalid JSON body"}, status=400)
     event_type_id = _as_int(payload.get("event_type_id"))
     owner_id = _as_int(payload.get("owner_id"))
+    if "event_type_id" in payload and event_type_id is None:
+        return JsonResponse({"error": "invalid event_type_id"}, status=400)
+    if "owner_id" in payload and owner_id is None:
+        return JsonResponse({"error": "invalid owner_id"}, status=400)
     custom_event_type = payload.get("customEventType")
     if custom_event_type is not None:
         if not isinstance(custom_event_type, dict):

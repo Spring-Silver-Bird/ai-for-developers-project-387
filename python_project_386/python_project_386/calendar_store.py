@@ -232,7 +232,6 @@ def create_booking(
     global _next_id
     booking = {
         "id": _next_id,
-        "event_type_id": event_type_id,
         "eventTypeTitle": event_type_title,
         "owner_id": owner_id,
         "slotStartAt": _utc_iso(slot_start),
@@ -240,6 +239,8 @@ def create_booking(
         "guestEmail": guest_email.strip(),
         "status": "confirmed",
     }
+    if event_type_id is not None:
+        booking["event_type_id"] = event_type_id
     if event_type_description is not None:
         booking["eventTypeDescription"] = event_type_description
     _bookings[_next_id] = booking
